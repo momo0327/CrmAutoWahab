@@ -59,7 +59,12 @@ export function CompanyDrawer({ company: initial, onClose, onCompanyChange, onCo
     setCompany(initial);
     setNotes(initial.notes ?? "");
     setContactPerson(initial.contact_person ?? "");
-  }, [initial]);
+    // Fetch full row (including research_raw) since the list query omits it.
+    supabase.from("companies").select("*").eq("id", initial.id).single().then(({ data }) => {
+      if (data) setCompany(data as Company);
+    });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initial.id]);
 
   useEffect(() => {
     supabase

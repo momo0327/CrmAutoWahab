@@ -408,6 +408,10 @@ function CompanyCard({
     setSchedDate(new Date());
     setSchedTime("09:00");
     listSchedulesForCompany(initial.id).then(setSchedules).catch(() => {});
+    // Fetch full row (including research_raw) since list query omits it.
+    supabase.from("companies").select("*").eq("id", initial.id).single().then(({ data }) => {
+      if (data) setCompany(data as Company);
+    });
   }, [initial.id]);
 
   async function changeStatus(status: Status) {

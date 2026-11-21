@@ -66,16 +66,18 @@ export function CompaniesProvider({ children }: { children: ReactNode }) {
     let from = 0;
     const all: Company[] = [];
     for (;;) {
+      // Exclude research_raw (large scraped JSON) from the list query —
+      // it's only needed in the drawer/call-mode, which do a full select("*") on open.
       const { data, error } = await supabase
         .from("companies")
-        .select("*")
+        .select("id,name,status,custom_status_id,phones,email,email_category_id,fleet_size,address,org_number,website,contact_person,notes,last_contact,created_at,updated_at,user_id,trucks_info,researched_at,status_changed_at,archived_at,archived_folder_id,vehicles")
         .is("archived_folder_id" as any, null)
         .order("created_at", { ascending: false })
         .order("id", { ascending: false })
         .range(from, from + pageSize - 1);
       if (error) break;
       if (!data || data.length === 0) break;
-      all.push(...data);
+      all.push(...(data as unknown as Company[]));
       if (data.length < pageSize) break;
       from += pageSize;
     }
