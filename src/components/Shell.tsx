@@ -143,7 +143,7 @@ export function Shell({
                 <Icon
                   className={cn("shrink-0", collapsed ? "size-5" : "size-4")}
                   strokeWidth={1.75}
-                  style={{ color: active ? "#93c5fd" : "#6b9fd4" }}
+                  style={{ color: "#8EA1FF" }}
                 />
                 {!collapsed && <span className="truncate">{n.label}</span>}
               </Link>
