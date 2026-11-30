@@ -1,12 +1,11 @@
 import { Link, useLocation, useNavigate, useRouterState } from "@tanstack/react-router";
-import { LogOut, PanelLeftClose, PanelLeftOpen, type LucideIcon } from "lucide-react";
+import { LogOut, ChevronLeft, ChevronRight, type LucideIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { signOut } from "@/lib/auth";
 import { supabase } from "@/integrations/supabase/client";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { RouteSkeleton } from "@/components/PageSkeletons";
-import logo from "@/assets/logo.png";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -86,24 +85,45 @@ export function Shell({
 
 
   return (
-    <div className="flex min-h-screen bg-background">
+    <div className="flex h-screen bg-[#111318] overflow-hidden">
+      {/* Sidebar — floating card */}
       <aside
         className={cn(
-          "shrink-0 bg-sidebar text-sidebar-foreground flex flex-col sticky top-0 h-screen transition-[width] duration-200",
-          collapsed ? "w-16" : "w-60",
+          "shrink-0 bg-[#1a1d24] text-sidebar-foreground flex flex-col m-3 rounded-2xl transition-[width] duration-200 overflow-hidden",
+          collapsed ? "w-[60px]" : "w-56",
         )}
       >
-        <div
-          className={cn(
-            "flex items-center py-6",
-            collapsed ? "justify-center px-2" : "justify-between px-5",
-          )}
-        >
+        {/* User avatar at top */}
+        <div className={cn("flex items-center gap-3 px-3 pt-5 pb-4", collapsed && "justify-center px-2")}>
+          <button
+            onClick={() => setConfirmSignOut(true)}
+            title={t("shell.sign_out")}
+            className="relative shrink-0 group"
+          >
+            <span className="inline-flex items-center justify-center size-8 rounded-full bg-white/10 text-[11px] font-semibold text-white group-hover:bg-white/20 transition-colors">
+              {initials}
+            </span>
+            <span className="absolute bottom-0 right-0 size-2 rounded-full bg-success ring-2 ring-[#1a1d24]" />
+          </button>
           {!collapsed && (
-            <img src={logo} alt="Auto Wahab Export" className="h-8 w-auto brightness-0 invert" />
+            <div className="min-w-0 flex-1">
+              <div className="text-[13px] font-medium text-white truncate">{displayName}</div>
+              <div className="text-[11px] text-white/40 truncate">{roleLabel}</div>
+            </div>
+          )}
+          {!collapsed && (
+            <button
+              onClick={() => setConfirmSignOut(true)}
+              title={t("shell.sign_out")}
+              className="shrink-0 p-1 rounded-md text-white/30 hover:text-white/70 transition-colors"
+            >
+              <LogOut className="size-3.5" />
+            </button>
           )}
         </div>
-        <nav className="px-3 flex-1 space-y-0.5">
+
+        {/* Nav items */}
+        <nav className="flex-1 px-2 space-y-0.5 overflow-y-auto">
           {nav.map((n) => {
             const active = n.exact ? loc.pathname === n.to : loc.pathname === n.to || loc.pathname.startsWith(n.to + "/");
             const Icon = n.icon;
@@ -112,73 +132,44 @@ export function Shell({
                 key={n.to}
                 to={n.to}
                 title={collapsed ? n.label : undefined}
-                onClick={(e) => {
-                  const target = e.currentTarget;
-                  const rect = target.getBoundingClientRect();
-                  const span = document.createElement("span");
-                  const size = Math.max(rect.width, rect.height);
-                  span.className = "ripple-span";
-                  span.style.width = span.style.height = `${size}px`;
-                  span.style.left = `${e.clientX - rect.left - size / 2}px`;
-                  span.style.top = `${e.clientY - rect.top - size / 2}px`;
-                  target.appendChild(span);
-                  setTimeout(() => span.remove(), 600);
-                }}
                 className={cn(
-                  "relative overflow-hidden flex items-center gap-3 py-2 rounded-md text-sm transition-colors",
+                  "relative flex items-center gap-3 px-3 py-2.5 rounded-xl text-[13px] transition-all duration-150",
                   collapsed ? "justify-center px-0" : "px-3",
                   active
-                    ? "bg-sidebar-accent text-sidebar-accent-foreground"
-                    : "hover:bg-sidebar-accent/40",
+                    ? "bg-white/10 text-white"
+                    : "text-white/50 hover:text-white/80 hover:bg-white/5",
                 )}
               >
-                <Icon className="size-4" />
-                {!collapsed && n.label}
+                {active && (
+                  <span className="absolute left-0 top-1/2 -translate-y-1/2 w-0.5 h-5 rounded-full bg-white" />
+                )}
+                <Icon className={cn("shrink-0", collapsed ? "size-5" : "size-4")} strokeWidth={1.75} />
+                {!collapsed && <span className="truncate">{n.label}</span>}
               </Link>
             );
           })}
         </nav>
-        <div className="p-3 flex flex-col gap-2">
+
+        {/* Collapse toggle at bottom */}
+        <div className="p-2 pb-4">
           <button
             onClick={() => setCollapsed((c) => !c)}
-            className={cn(
-              "flex items-center gap-2 py-2 rounded-md text-sm hover:bg-sidebar-accent/40 text-sidebar-foreground",
-              collapsed ? "justify-center px-1" : "px-3",
-            )}
             aria-label={collapsed ? t("shell.expand_sidebar") : t("shell.collapse_sidebar")}
-            title={collapsed ? t("shell.expand_sidebar") : t("shell.collapse_sidebar")}
-          >
-            {collapsed ? <PanelLeftOpen className="size-4" /> : <PanelLeftClose className="size-4" />}
-            {!collapsed && t("shell.collapse_menu")}
-          </button>
-          <div className="border-t border-sidebar-border" />
-          <button
-            onClick={() => setConfirmSignOut(true)}
-            title={t("shell.sign_out")}
             className={cn(
-              "w-full flex items-center gap-3 py-2 rounded-md hover:bg-sidebar-accent/40 transition-colors",
-              collapsed ? "justify-center px-0" : "px-2",
+              "w-full flex items-center gap-2 px-3 py-2.5 rounded-xl text-white/30 hover:text-white/60 hover:bg-white/5 transition-all text-[13px]",
+              collapsed && "justify-center px-0",
             )}
           >
-            <span className="relative shrink-0">
-              <span className="inline-flex items-center justify-center size-9 rounded-full bg-white text-[11px] font-semibold text-primary">
-                {initials}
-              </span>
-              <span className="absolute bottom-0 right-0 size-2.5 rounded-full bg-success ring-2 ring-sidebar" />
-            </span>
-            {!collapsed && (
-              <span className="min-w-0 flex-1 text-left">
-                <span className="block text-sm font-semibold text-sidebar-accent-foreground truncate">
-                  {displayName}
-                </span>
-                <span className="block text-xs text-sidebar-foreground/60 truncate">{roleLabel}</span>
-              </span>
-            )}
-            {!collapsed && <LogOut className="size-4 opacity-60 shrink-0" />}
+            {collapsed
+              ? <ChevronRight className="size-4" />
+              : <><ChevronLeft className="size-4" /><span>Collapse</span></>
+            }
           </button>
         </div>
       </aside>
-      <main className="flex-1 min-w-0">
+
+      {/* Main content — floating card */}
+      <main className="flex-1 min-w-0 m-3 ml-0 rounded-2xl bg-background overflow-hidden">
         {pendingPathname ? <RouteSkeleton pathname={pendingPathname} /> : children}
       </main>
 

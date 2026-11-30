@@ -1,5 +1,5 @@
 import { useNavigate } from "@tanstack/react-router";
-import { LayoutDashboard, Building2, KanbanSquare, Phone, Settings, Calendar as CalendarIcon, Archive, BotMessageSquare, Mail, ClipboardList } from "lucide-react";
+import { LayoutGrid, Users, Columns3, Phone, Settings, CalendarDays, ArchiveIcon, Headphones, Mail, ClipboardList, History } from "lucide-react";
 import { useEffect, useMemo } from "react";
 import { useAuth } from "@/lib/auth";
 import { useUserRole } from "@/lib/roles";
@@ -18,13 +18,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const nav = useMemo<readonly ShellNavItem[]>(
     () => [
-      { to: "/", label: t("nav.dashboard"), icon: LayoutDashboard, exact: true },
-      { to: "/companies", label: t("nav.companies"), icon: Building2 },
-      { to: "/kanban", label: t("nav.pipeline"), icon: KanbanSquare },
-      { to: "/calendar", label: t("nav.calendar"), icon: CalendarIcon },
-      { to: "/call-mode", label: t("nav.call_mode"), icon: BotMessageSquare },
-      { to: "/calls", label: t("nav.call_history"), icon: Phone },
-      { to: "/archives", label: t("nav.archives"), icon: Archive },
+      { to: "/", label: t("nav.dashboard"), icon: LayoutGrid, exact: true },
+      { to: "/companies", label: t("nav.companies"), icon: Users },
+      { to: "/kanban", label: t("nav.pipeline"), icon: Columns3 },
+      { to: "/calendar", label: t("nav.calendar"), icon: CalendarDays },
+      { to: "/call-mode", label: t("nav.call_mode"), icon: Headphones },
+      { to: "/calls", label: t("nav.call_history"), icon: History },
+      { to: "/archives", label: t("nav.archives"), icon: ArchiveIcon },
       { to: "/emails", label: t("nav.emails"), icon: Mail },
       ...(isTeamLead ? [{ to: "/valuations", label: t("nav.valuations"), icon: ClipboardList } as const] : []),
       { to: "/settings", label: t("nav.settings"), icon: Settings },

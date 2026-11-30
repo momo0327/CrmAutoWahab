@@ -1,5 +1,5 @@
 import { useNavigate } from "@tanstack/react-router";
-import { LayoutDashboard, Users, UserPlus, Settings, Mail, ClipboardList } from "lucide-react";
+import { LayoutGrid, Users, UserPlus, Settings, Mail, ClipboardList } from "lucide-react";
 import { useEffect, useMemo } from "react";
 import { useAuth } from "@/lib/auth";
 import { useUserRole } from "@/lib/roles";
@@ -15,7 +15,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
 
   const nav = useMemo<readonly ShellNavItem[]>(
     () => [
-      { to: "/admin", label: t("nav.dashboard"), icon: LayoutDashboard, exact: true },
+      { to: "/admin", label: t("nav.dashboard"), icon: LayoutGrid, exact: true },
       { to: "/admin/employees", label: t("nav.employees"), icon: Users },
       { to: "/admin/invite", label: t("nav.invite_employee"), icon: UserPlus },
       { to: "/admin/emails", label: t("nav.emails"), icon: Mail },
