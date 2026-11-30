@@ -13,7 +13,7 @@ import { Progress } from "@/components/ui/progress";
 
 import { useCompanies, STATUS_META, STATUS_ORDER, type Company, type Status } from "@/lib/companies";
 import { CompanyStatusBadge } from "@/components/CompanyStatusBadge";
-import { useCustomStatuses } from "@/lib/custom-statuses";
+import { useCustomStatuses, type CustomStatus } from "@/lib/custom-statuses";
 import { CompaniesSkeleton } from "@/components/PageSkeletons";
 import { researchCompanyFn, deleteCompaniesFn } from "@/lib/research.functions";
 import { Plus, Loader2, Sparkles, Search, UserPlus, Trash2, Archive as ArchiveIcon, SlidersHorizontal, ChevronDown } from "lucide-react";
@@ -186,58 +186,13 @@ function CompaniesPage() {
       </header>
 
       <div className="space-y-4">
-        <div className="flex gap-3 overflow-x-auto pb-1">
-          <button
-            onClick={() => setStatusFilter("all")}
-            className={`inline-flex shrink-0 items-center gap-3 rounded-full border px-5 py-3 text-sm font-medium transition ${
-              statusFilter === "all" ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:bg-muted"
-            }`}
-          >
-            All
-            <span className={`rounded-full px-2 py-0.5 text-xs ${statusFilter === "all" ? "bg-primary-foreground/20" : "bg-muted text-muted-foreground"}`}>
-              {companies.length}
-            </span>
-          </button>
-          {STATUS_ORDER.map((status) => {
-            const meta = STATUS_META[status];
-            const active = statusFilter === status;
-            return (
-              <button
-                key={status}
-                onClick={() => setStatusFilter(status)}
-                className={`inline-flex shrink-0 items-center gap-3 rounded-full border px-5 py-3 text-sm font-medium transition ${
-                  active ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:bg-muted"
-                }`}
-              >
-                <span className={`size-2 rounded-full shrink-0 ${meta.dot}`} />
-                {meta.label}
-                <span className={`rounded-full px-2 py-0.5 text-xs ${active ? "bg-primary-foreground/20" : "bg-muted text-muted-foreground"}`}>
-                  {statusCounts[status]}
-                </span>
-              </button>
-            );
-          })}
-          {customStatuses.map((cs) => {
-            const key = `custom:${cs.id}` as const;
-            const active = statusFilter === key;
-            const count = companies.filter((c) => c.custom_status_id === cs.id).length;
-            return (
-              <button
-                key={cs.id}
-                onClick={() => setStatusFilter(key)}
-                className={`inline-flex shrink-0 items-center gap-3 rounded-full border px-5 py-3 text-sm font-medium transition ${
-                  active ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:bg-muted"
-                }`}
-              >
-                <span className="size-2 rounded-full shrink-0" style={{ backgroundColor: cs.color }} />
-                {cs.label}
-                <span className={`rounded-full px-2 py-0.5 text-xs ${active ? "bg-primary-foreground/20" : "bg-muted text-muted-foreground"}`}>
-                  {count}
-                </span>
-              </button>
-            );
-          })}
-        </div>
+        <StatusFilterRow
+          statusFilter={statusFilter}
+          setStatusFilter={setStatusFilter}
+          companies={companies}
+          statusCounts={statusCounts}
+          customStatuses={customStatuses}
+        />
 
         <div className="flex items-center gap-2">
           <div className="relative">
@@ -470,6 +425,115 @@ function CompaniesPage() {
           </div>
         </DialogContent>
       </Dialog>
+    </div>
+  );
+}
+
+const VISIBLE_DEFAULT = 5;
+
+function StatusFilterRow({
+  statusFilter,
+  setStatusFilter,
+  companies,
+  statusCounts,
+  customStatuses,
+}: {
+  statusFilter: Status | "all" | `custom:${string}`;
+  setStatusFilter: (v: Status | "all" | `custom:${string}`) => void;
+  companies: Company[];
+  statusCounts: Record<Status, number>;
+  customStatuses: CustomStatus[];
+}) {
+  const [expanded, setExpanded] = useState(false);
+
+  type Chip =
+    | { kind: "all" }
+    | { kind: "status"; status: Status }
+    | { kind: "custom"; cs: CustomStatus };
+
+  const allChips: Chip[] = [
+    { kind: "all" },
+    ...STATUS_ORDER.map((s): Chip => ({ kind: "status", status: s })),
+    ...customStatuses.map((cs): Chip => ({ kind: "custom", cs })),
+  ];
+
+  const activeIdx = allChips.findIndex((c) => {
+    if (c.kind === "all") return statusFilter === "all";
+    if (c.kind === "status") return statusFilter === c.status;
+    return statusFilter === `custom:${c.cs.id}`;
+  });
+
+  const visibleChips = expanded
+    ? allChips
+    : allChips.filter((_, i) => i < VISIBLE_DEFAULT || i === activeIdx);
+
+  const hiddenCount = allChips.length - VISIBLE_DEFAULT;
+
+  function chipClass(active: boolean) {
+    return `inline-flex shrink-0 items-center gap-3 rounded-full border px-5 py-3 text-sm font-medium transition ${
+      active ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:bg-muted"
+    }`;
+  }
+  function countClass(active: boolean) {
+    return `rounded-full px-2 py-0.5 text-xs ${active ? "bg-primary-foreground/20" : "bg-muted text-muted-foreground"}`;
+  }
+
+  return (
+    <div className="flex flex-wrap gap-2">
+      {visibleChips.map((chip) => {
+        if (chip.kind === "all") {
+          const active = statusFilter === "all";
+          return (
+            <button key="all" onClick={() => setStatusFilter("all")} className={chipClass(active)}>
+              All
+              <span className={countClass(active)}>{companies.length}</span>
+            </button>
+          );
+        }
+        if (chip.kind === "status") {
+          const { status } = chip;
+          const meta = STATUS_META[status];
+          const active = statusFilter === status;
+          return (
+            <button key={status} onClick={() => setStatusFilter(status)} className={chipClass(active)}>
+              <span className={`size-2 rounded-full shrink-0 ${meta.dot}`} />
+              {meta.label}
+              <span className={countClass(active)}>{statusCounts[status]}</span>
+            </button>
+          );
+        }
+        const { cs } = chip;
+        const key = `custom:${cs.id}` as const;
+        const active = statusFilter === key;
+        const count = companies.filter((c) => c.custom_status_id === cs.id).length;
+        return (
+          <button key={cs.id} onClick={() => setStatusFilter(key)} className={chipClass(active)}>
+            <span className="size-2 rounded-full shrink-0" style={{ backgroundColor: cs.color }} />
+            {cs.label}
+            <span className={countClass(active)}>{count}</span>
+          </button>
+        );
+      })}
+
+      {hiddenCount > 0 && (
+        <button
+          onClick={() => setExpanded((e) => !e)}
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-full border px-4 py-3 text-sm font-medium bg-card hover:bg-muted transition"
+        >
+          {expanded ? (
+            <span className="text-muted-foreground">Show less</span>
+          ) : (
+            <>
+              <span className="flex gap-0.5 items-center">
+                <span className="size-1.5 rounded-full bg-muted-foreground/60" />
+                <span className="size-1.5 rounded-full bg-muted-foreground/60" />
+                <span className="size-1.5 rounded-full bg-muted-foreground/60" />
+              </span>
+              <span className="text-muted-foreground text-xs">{hiddenCount}</span>
+            </>
+          )}
+        </button>
+      )}
     </div>
   );
 }
