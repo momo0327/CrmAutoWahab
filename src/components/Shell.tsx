@@ -157,7 +157,7 @@ export function Shell({
                   <Icon
                     className={cn("shrink-0", collapsed ? "size-5" : "size-4")}
                     strokeWidth={1.75}
-                    style={{ color: "#8EA1FF" }}
+                    style={{ color: "#6B82D6" }}
                   />
                   {!collapsed && <span className="truncate">{n.label}</span>}
                 </Link>
@@ -183,7 +183,7 @@ export function Shell({
                   active ? "bg-white/10 text-white" : "text-white/50 hover:text-white/80 hover:bg-white/5",
                 )}
               >
-                <Icon className={cn("shrink-0", collapsed ? "size-5" : "size-4")} strokeWidth={1.75} style={{ color: "#8EA1FF" }} />
+                <Icon className={cn("shrink-0", collapsed ? "size-5" : "size-4")} strokeWidth={1.75} style={{ color: "#6B82D6" }} />
                 {!collapsed && <span className="truncate">{n.label}</span>}
               </Link>
             );
