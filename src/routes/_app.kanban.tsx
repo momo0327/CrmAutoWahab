@@ -88,9 +88,12 @@ function PipelinePage() {
                   <div
                     ref={provided.innerRef}
                     {...provided.droppableProps}
-                    className={`flex flex-col rounded-xl transition-colors ${
-                      snap.isDraggingOver ? "bg-muted/60" : "bg-muted/30"
-                    }`}
+                    className="flex flex-col rounded-xl transition-colors"
+                    style={{
+                      backgroundColor: snap.isDraggingOver
+                        ? `color-mix(in oklab, ${meta.accent} 18%, white)`
+                        : `color-mix(in oklab, ${meta.accent} 10%, white)`,
+                    }}
                   >
                     {/* Column header */}
                     <div className="px-3 pt-3 pb-2 flex items-center justify-between shrink-0">
@@ -111,9 +114,13 @@ function PipelinePage() {
                             <PortalCard provided={p} snapshot={s}>
                               <div
                                 onClick={() => setSelected(c)}
-                                className={`bg-card rounded-xl border border-border/60 p-3.5 cursor-pointer select-none transition-all hover:shadow-sm hover:border-border ${
+                                className={`rounded-xl border p-3.5 cursor-pointer select-none transition-all hover:shadow-sm ${
                                   s.isDragging ? "shadow-lg rotate-1 opacity-90" : ""
                                 }`}
+                                style={{
+                                  backgroundColor: "white",
+                                  borderColor: `color-mix(in oklab, ${meta.accent} 20%, #e5e7eb)`,
+                                }}
                               >
                                 <div className="font-semibold text-[13px] leading-snug text-foreground">{c.name}</div>
                                 {c.address && (
