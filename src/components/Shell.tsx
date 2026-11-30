@@ -115,20 +115,11 @@ export function Shell({
           )}
           {!collapsed && (
             <button
-              onClick={() => setCollapsed(true)}
-              aria-label={t("shell.collapse_sidebar")}
+              onClick={() => setConfirmSignOut(true)}
+              title={t("shell.sign_out")}
               className="shrink-0 p-1 rounded-md text-white/30 hover:text-white/70 transition-colors"
             >
-              <ChevronLeft className="size-3.5" />
-            </button>
-          )}
-          {collapsed && (
-            <button
-              onClick={() => setCollapsed(false)}
-              aria-label={t("shell.expand_sidebar")}
-              className="shrink-0 p-1 rounded-md text-white/30 hover:text-white/70 transition-colors"
-            >
-              <ChevronRight className="size-3.5" />
+              <LogOut className="size-3.5" />
             </button>
           )}
         </div>
@@ -199,7 +190,22 @@ export function Shell({
           })}
         </div>
 
-        <div className="pb-3" />
+        {/* Collapse toggle at bottom */}
+        <div className="p-2 pb-4">
+          <button
+            onClick={() => setCollapsed((c) => !c)}
+            aria-label={collapsed ? t("shell.expand_sidebar") : t("shell.collapse_sidebar")}
+            className={cn(
+              "w-full flex items-center gap-2 px-3 py-2.5 rounded-xl text-white/30 hover:text-white/60 hover:bg-white/5 transition-all text-[13px]",
+              collapsed && "justify-center px-0",
+            )}
+          >
+            {collapsed
+              ? <ChevronRight className="size-4" />
+              : <><ChevronLeft className="size-4" /><span>Collapse</span></>
+            }
+          </button>
+        </div>
       </aside>
 
       {/* Main content — rounded card sitting on the dark sidebar bg */}
