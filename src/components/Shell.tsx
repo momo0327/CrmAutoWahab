@@ -1,6 +1,6 @@
 import { Link, useLocation, useNavigate, useRouterState } from "@tanstack/react-router";
 import { ChevronLeft, ChevronRight, type LucideIcon } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { signOut } from "@/lib/auth";
 import { supabase } from "@/integrations/supabase/client";
 import { useI18n } from "@/lib/i18n";
@@ -50,6 +50,7 @@ export function Shell({
   const [confirmSignOut, setConfirmSignOut] = useState(false);
   const [firstName, setFirstName] = useState<string | null>(null);
   const [lastName, setLastName] = useState<string | null>(null);
+  const dragStartX = useRef<number | null>(null);
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -200,7 +201,25 @@ export function Shell({
       </aside>
 
       {/* Main content — rounded card sitting on the dark sidebar bg */}
-      <main className="flex-1 min-w-0 py-2 pr-2 overflow-hidden">
+      <main
+        className="flex-1 min-w-0 py-2 pr-2 overflow-hidden"
+        onMouseDown={(e) => { dragStartX.current = e.clientX; }}
+        onMouseUp={(e) => {
+          if (dragStartX.current === null) return;
+          const dx = e.clientX - dragStartX.current;
+          dragStartX.current = null;
+          if (dx < -60) setCollapsed(true);
+          if (dx > 60 && collapsed) setCollapsed(false);
+        }}
+        onTouchStart={(e) => { dragStartX.current = e.touches[0].clientX; }}
+        onTouchEnd={(e) => {
+          if (dragStartX.current === null) return;
+          const dx = e.changedTouches[0].clientX - dragStartX.current;
+          dragStartX.current = null;
+          if (dx < -60) setCollapsed(true);
+          if (dx > 60 && collapsed) setCollapsed(false);
+        }}
+      >
         <div className="h-full rounded-2xl bg-background overflow-auto">
           {pendingPathname ? <RouteSkeleton pathname={pendingPathname} /> : children}
         </div>
