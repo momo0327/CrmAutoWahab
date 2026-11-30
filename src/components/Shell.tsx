@@ -186,8 +186,8 @@ export function Shell({
 
       {/* Main content — slides over the sidebar, icons stay fixed */}
       <main
-        className="absolute inset-y-0 right-0 py-2 pr-2 overflow-hidden transition-[left] duration-300 ease-in-out"
-        style={{ left: collapsed ? "60px" : "224px" }}
+        className="absolute inset-y-0 right-0 py-2 pr-2 overflow-hidden"
+        style={{ left: collapsed ? "60px" : "224px", transition: "left 300ms ease-in-out" }}
         onMouseDown={(e) => { dragStartX.current = e.clientX; }}
         onMouseUp={(e) => {
           if (dragStartX.current === null) return;
