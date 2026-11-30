@@ -3,16 +3,33 @@ import { useEffect, useMemo, useState } from "react";
 import { useCompanies, type CallLog } from "@/lib/companies";
 import { DashboardSkeleton } from "@/components/PageSkeletons";
 import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/lib/auth";
 import { listSchedules, getWeekFromToday, isSameDay, type ScheduledCall } from "@/lib/schedule";
 import { Building2, PhoneCall, TrendingUp, CheckCircle2, Search, ArrowRight, PhoneIncoming, PhoneOutgoing, PhoneMissed, Calendar as CalendarIcon } from "lucide-react";
 
 export const Route = createFileRoute("/_app/")({ component: Dashboard });
 
+function getGreeting() {
+  const h = new Date().getHours();
+  if (h < 10) return "God morgon";
+  if (h < 17) return "God dag";
+  return "God kväll";
+}
+
 function Dashboard() {
   const { companies, loading } = useCompanies();
+  const { user } = useAuth();
+  const [firstName, setFirstName] = useState<string | null>(null);
   const [calls, setCalls] = useState<CallLog[]>([]);
   const [callsTodayCount, setCallsTodayCount] = useState(0);
   const [schedules, setSchedules] = useState<ScheduledCall[]>([]);
+
+  useEffect(() => {
+    if (!user?.id) return;
+    supabase.from("profiles").select("first_name").eq("user_id", user.id).maybeSingle().then(({ data }) => {
+      if (data) setFirstName((data as any).first_name ?? null);
+    });
+  }, [user?.id]);
 
   useEffect(() => {
     listSchedules().then(setSchedules).catch(() => {});
@@ -81,7 +98,9 @@ function Dashboard() {
     <div className="p-8 space-y-6 w-full">
       <header className="flex items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-3xl tracking-wide uppercase">Dashboard</h1>
+          <h1 className="font-display text-3xl tracking-wide uppercase">
+            {getGreeting()}{firstName ? `, ${firstName}` : ""}
+          </h1>
           <p className="text-sm text-muted-foreground mt-1">Pipeline & call activity at a glance.</p>
         </div>
       </header>
