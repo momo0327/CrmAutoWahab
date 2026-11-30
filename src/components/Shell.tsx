@@ -88,11 +88,14 @@ export function Shell({
 
 
   return (
-    <div className="flex h-screen bg-[#080E1E] overflow-hidden relative">
-      {/* Sidebar — fixed width, icons never move */}
-      <aside className="absolute inset-y-0 left-0 w-56 bg-sidebar text-sidebar-foreground flex flex-col overflow-hidden z-10">
+    <div className="flex h-screen bg-[#080E1E] overflow-hidden">
+      {/* Sidebar — shrinks by clipping; icons stay left-aligned, labels clip away */}
+      <aside
+        className="shrink-0 bg-sidebar text-sidebar-foreground flex flex-col overflow-hidden"
+        style={{ width: collapsed ? "60px" : "224px", transition: "width 300ms ease-in-out" }}
+      >
         {/* User avatar at top */}
-        <div className="flex items-center gap-3 px-3 pt-5 pb-4">
+        <div className="flex items-center gap-3 px-3 pt-5 pb-4 overflow-hidden">
           <button
             onClick={() => setConfirmSignOut(true)}
             title={t("shell.sign_out")}
@@ -120,7 +123,7 @@ export function Shell({
               const Icon = n.icon;
               if (n.section && n.section !== lastSection) {
                 rendered.push(
-                  <p key={`section-${n.section}`} className="text-[10px] font-semibold uppercase tracking-widest text-white/20 px-3 pt-4 pb-1 select-none">
+                  <p key={`section-${n.section}`} className="text-[10px] font-semibold uppercase tracking-widest text-white/20 px-3 pt-4 pb-1 select-none whitespace-nowrap overflow-hidden">
                     {n.section}
                   </p>
                 );
@@ -131,14 +134,15 @@ export function Shell({
                   key={n.to}
                   to={n.to}
                   className={cn(
-                    "relative flex items-center gap-3 px-3 py-2 rounded-lg text-[13px] transition-all duration-150",
+                    "relative flex items-center gap-3 py-2 rounded-lg text-[13px] transition-all duration-150 whitespace-nowrap",
                     active
                       ? "bg-white/10 text-white"
                       : "text-white/50 hover:text-white/80 hover:bg-white/5",
                   )}
+                  style={{ paddingLeft: "14px" }}
                 >
                   <Icon className="size-4 shrink-0" strokeWidth={1.75} style={{ color: "white" }} />
-                  <span className="truncate">{n.label}</span>
+                  <span>{n.label}</span>
                 </Link>
               );
             });
@@ -151,7 +155,8 @@ export function Shell({
           <button
             onClick={() => setCollapsed((c) => !c)}
             aria-label={collapsed ? t("shell.expand_sidebar") : t("shell.collapse_sidebar")}
-            className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-white/30 hover:text-white/60 hover:bg-white/5 transition-all text-[13px]"
+            className="w-full flex items-center gap-2 py-2 rounded-lg text-white/30 hover:text-white/60 hover:bg-white/5 transition-all text-[13px] whitespace-nowrap"
+            style={{ paddingLeft: "14px" }}
           >
             {collapsed
               ? <ChevronRight className="size-4" />
@@ -170,9 +175,10 @@ export function Shell({
                 key={n.to}
                 to={n.to}
                 className={cn(
-                  "flex items-center gap-3 px-3 py-2 rounded-lg text-[13px] transition-all duration-150",
+                  "flex items-center gap-3 py-2 rounded-lg text-[13px] transition-all duration-150 whitespace-nowrap",
                   active ? "bg-white/10 text-white" : "text-white/50 hover:text-white/80 hover:bg-white/5",
                 )}
+                style={{ paddingLeft: "14px" }}
               >
                 <Icon className="size-4 shrink-0" strokeWidth={1.75} style={{ color: "white" }} />
                 <span className="truncate">{n.label}</span>
@@ -184,20 +190,8 @@ export function Shell({
         <div className="pb-3" />
       </aside>
 
-      {/* Main content — slides over the sidebar, icons stay fixed */}
-      <main
-        className="absolute inset-y-0 right-0 py-2 pr-2 overflow-hidden"
-        style={{ left: collapsed ? "60px" : "224px", transition: "left 300ms ease-in-out" }}
-        onMouseDown={(e) => { dragStartX.current = e.clientX; }}
-        onMouseUp={(e) => {
-          if (dragStartX.current === null) return;
-          const dx = e.clientX - dragStartX.current;
-          dragStartX.current = null;
-          if (Math.abs(dx) < 5) return; // ignore clicks
-          if (dx < -60) setCollapsed(true);
-          if (dx > 60) setCollapsed(false);
-        }}
-      >
+      {/* Main content */}
+      <main className="flex-1 min-w-0 py-2 pr-2 overflow-hidden">
         <div className="h-full rounded-2xl bg-background overflow-auto">
           {pendingPathname ? <RouteSkeleton pathname={pendingPathname} /> : children}
         </div>
