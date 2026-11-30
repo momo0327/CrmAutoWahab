@@ -159,6 +159,23 @@ export function Shell({
           })()}
         </nav>
 
+        {/* Collapse toggle */}
+        <div className="px-2">
+          <button
+            onClick={() => setCollapsed((c) => !c)}
+            aria-label={collapsed ? t("shell.expand_sidebar") : t("shell.collapse_sidebar")}
+            className={cn(
+              "w-full flex items-center gap-2 px-3 py-2 rounded-lg text-white/30 hover:text-white/60 hover:bg-white/5 transition-all text-[13px]",
+              collapsed && "justify-center px-0",
+            )}
+          >
+            {collapsed
+              ? <ChevronRight className="size-4" />
+              : <><ChevronLeft className="size-4" /><span>Collapse</span></>
+            }
+          </button>
+        </div>
+
         {/* Bottom-pinned items (Settings) */}
         <div className="px-2 pt-2 border-t border-white/5">
           {nav.filter((n) => n.bottomPin).map((n) => {
@@ -182,22 +199,7 @@ export function Shell({
           })}
         </div>
 
-        {/* Collapse toggle at bottom */}
-        <div className="p-2 pb-4">
-          <button
-            onClick={() => setCollapsed((c) => !c)}
-            aria-label={collapsed ? t("shell.expand_sidebar") : t("shell.collapse_sidebar")}
-            className={cn(
-              "w-full flex items-center gap-2 px-3 py-2.5 rounded-xl text-white/30 hover:text-white/60 hover:bg-white/5 transition-all text-[13px]",
-              collapsed && "justify-center px-0",
-            )}
-          >
-            {collapsed
-              ? <ChevronRight className="size-4" />
-              : <><ChevronLeft className="size-4" /><span>Collapse</span></>
-            }
-          </button>
-        </div>
+        <div className="pb-3" />
       </aside>
 
       {/* Drag handle on sidebar edge */}
