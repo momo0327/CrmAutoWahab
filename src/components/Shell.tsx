@@ -22,6 +22,8 @@ export type ShellNavItem = {
   label: string;
   icon: LucideIcon;
   exact?: boolean;
+  section?: string;
+  bottomPin?: boolean;
 };
 
 export function Shell({
@@ -123,8 +125,51 @@ export function Shell({
         </div>
 
         {/* Nav items */}
-        <nav className="flex-1 px-2 space-y-0.5 overflow-y-auto">
-          {nav.map((n) => {
+        <nav className="flex-1 px-2 overflow-y-auto flex flex-col gap-0.5">
+          {(() => {
+            const mainItems = nav.filter((n) => !n.bottomPin);
+            const rendered: React.ReactNode[] = [];
+            let lastSection: string | undefined = undefined;
+            mainItems.forEach((n) => {
+              const active = n.exact ? loc.pathname === n.to : loc.pathname === n.to || loc.pathname.startsWith(n.to + "/");
+              const Icon = n.icon;
+              if (!collapsed && n.section && n.section !== lastSection) {
+                rendered.push(
+                  <p key={`section-${n.section}`} className="text-[10px] font-semibold uppercase tracking-widest text-white/20 px-3 pt-4 pb-1 select-none">
+                    {n.section}
+                  </p>
+                );
+                lastSection = n.section;
+              }
+              rendered.push(
+                <Link
+                  key={n.to}
+                  to={n.to}
+                  title={collapsed ? n.label : undefined}
+                  className={cn(
+                    "relative flex items-center gap-3 py-2 rounded-lg text-[13px] transition-all duration-150",
+                    collapsed ? "justify-center px-0" : "px-3",
+                    active
+                      ? "bg-white/10 text-white"
+                      : "text-white/50 hover:text-white/80 hover:bg-white/5",
+                  )}
+                >
+                  <Icon
+                    className={cn("shrink-0", collapsed ? "size-5" : "size-4")}
+                    strokeWidth={1.75}
+                    style={{ color: "#8EA1FF" }}
+                  />
+                  {!collapsed && <span className="truncate">{n.label}</span>}
+                </Link>
+              );
+            });
+            return rendered;
+          })()}
+        </nav>
+
+        {/* Bottom-pinned items (Settings) */}
+        <div className="px-2 pt-2 border-t border-white/5">
+          {nav.filter((n) => n.bottomPin).map((n) => {
             const active = n.exact ? loc.pathname === n.to : loc.pathname === n.to || loc.pathname.startsWith(n.to + "/");
             const Icon = n.icon;
             return (
@@ -133,23 +178,17 @@ export function Shell({
                 to={n.to}
                 title={collapsed ? n.label : undefined}
                 className={cn(
-                  "relative flex items-center gap-3 px-3 py-2.5 rounded-xl text-[13px] transition-all duration-150",
+                  "flex items-center gap-3 py-2 rounded-lg text-[13px] transition-all duration-150",
                   collapsed ? "justify-center px-0" : "px-3",
-                  active
-                    ? "bg-white/10 text-white"
-                    : "text-white/40 hover:text-white/70 hover:bg-white/5",
+                  active ? "bg-white/10 text-white" : "text-white/50 hover:text-white/80 hover:bg-white/5",
                 )}
               >
-                <Icon
-                  className={cn("shrink-0", collapsed ? "size-5" : "size-4")}
-                  strokeWidth={1.75}
-                  style={{ color: "#8EA1FF" }}
-                />
+                <Icon className={cn("shrink-0", collapsed ? "size-5" : "size-4")} strokeWidth={1.75} style={{ color: "#8EA1FF" }} />
                 {!collapsed && <span className="truncate">{n.label}</span>}
               </Link>
             );
           })}
-        </nav>
+        </div>
 
         {/* Collapse toggle at bottom */}
         <div className="p-2 pb-4">
