@@ -200,26 +200,26 @@ export function Shell({
         </div>
       </aside>
 
+      {/* Drag handle on sidebar edge */}
+      <div
+        className="w-1 shrink-0 cursor-col-resize hover:bg-white/10 transition-colors"
+        onMouseDown={(e) => {
+          e.preventDefault();
+          dragStartX.current = e.clientX;
+          const onUp = (ev: MouseEvent) => {
+            if (dragStartX.current === null) return;
+            const dx = ev.clientX - dragStartX.current;
+            dragStartX.current = null;
+            if (dx < -40) setCollapsed(true);
+            if (dx > 40) setCollapsed(false);
+            window.removeEventListener("mouseup", onUp);
+          };
+          window.addEventListener("mouseup", onUp);
+        }}
+      />
+
       {/* Main content — rounded card sitting on the dark sidebar bg */}
-      <main
-        className="flex-1 min-w-0 py-2 pr-2 overflow-hidden"
-        onMouseDown={(e) => { dragStartX.current = e.clientX; }}
-        onMouseUp={(e) => {
-          if (dragStartX.current === null) return;
-          const dx = e.clientX - dragStartX.current;
-          dragStartX.current = null;
-          if (dx < -60) setCollapsed(true);
-          if (dx > 60 && collapsed) setCollapsed(false);
-        }}
-        onTouchStart={(e) => { dragStartX.current = e.touches[0].clientX; }}
-        onTouchEnd={(e) => {
-          if (dragStartX.current === null) return;
-          const dx = e.changedTouches[0].clientX - dragStartX.current;
-          dragStartX.current = null;
-          if (dx < -60) setCollapsed(true);
-          if (dx > 60 && collapsed) setCollapsed(false);
-        }}
-      >
+      <main className="flex-1 min-w-0 py-2 pr-2 overflow-hidden">
         <div className="h-full rounded-2xl bg-background overflow-auto">
           {pendingPathname ? <RouteSkeleton pathname={pendingPathname} /> : children}
         </div>
