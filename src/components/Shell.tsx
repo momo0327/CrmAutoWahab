@@ -89,13 +89,15 @@ export function Shell({
 
   return (
     <div className="flex h-screen bg-[#080E1E] overflow-hidden">
-      {/* Sidebar — shrinks by clipping; icons stay left-aligned, labels clip away */}
+      {/* Sidebar — full height, edge-flush */}
       <aside
-        className="shrink-0 bg-sidebar text-sidebar-foreground flex flex-col overflow-hidden"
-        style={{ width: collapsed ? "60px" : "224px", transition: "width 300ms ease-in-out" }}
+        className={cn(
+          "shrink-0 bg-sidebar text-sidebar-foreground flex flex-col transition-[width] duration-200 overflow-hidden",
+          collapsed ? "w-[60px]" : "w-56",
+        )}
       >
         {/* User avatar at top */}
-        <div className="flex items-center gap-3 px-3 pt-5 pb-4 overflow-hidden">
+        <div className={cn("flex items-center gap-3 px-3 pt-5 pb-4", collapsed && "justify-center px-2")}>
           <button
             onClick={() => setConfirmSignOut(true)}
             title={t("shell.sign_out")}
@@ -106,10 +108,12 @@ export function Shell({
             </span>
             <span className="absolute bottom-0 right-0 size-2 rounded-full bg-success ring-2 ring-sidebar" />
           </button>
-          <div className="min-w-0 flex-1">
-            <div className="text-[13px] font-medium text-white truncate">{displayName}</div>
-            <div className="text-[11px] text-white/40 truncate">{roleLabel}</div>
-          </div>
+          {!collapsed && (
+            <div className="min-w-0 flex-1">
+              <div className="text-[13px] font-medium text-white truncate">{displayName}</div>
+              <div className="text-[11px] text-white/40 truncate">{roleLabel}</div>
+            </div>
+          )}
         </div>
 
         {/* Nav items */}
@@ -121,9 +125,9 @@ export function Shell({
             mainItems.forEach((n) => {
               const active = n.exact ? loc.pathname === n.to : loc.pathname === n.to || loc.pathname.startsWith(n.to + "/");
               const Icon = n.icon;
-              if (n.section && n.section !== lastSection) {
+              if (!collapsed && n.section && n.section !== lastSection) {
                 rendered.push(
-                  <p key={`section-${n.section}`} className="text-[10px] font-semibold uppercase tracking-widest text-white/20 px-3 pt-4 pb-1 select-none whitespace-nowrap overflow-hidden">
+                  <p key={`section-${n.section}`} className="text-[10px] font-semibold uppercase tracking-widest text-white/20 px-3 pt-4 pb-1 select-none">
                     {n.section}
                   </p>
                 );
@@ -133,16 +137,21 @@ export function Shell({
                 <Link
                   key={n.to}
                   to={n.to}
+                  title={collapsed ? n.label : undefined}
                   className={cn(
-                    "relative flex items-center gap-3 py-2 rounded-lg text-[13px] transition-all duration-150 whitespace-nowrap",
+                    "relative flex items-center gap-3 py-2 rounded-lg text-[13px] transition-all duration-150",
+                    collapsed ? "justify-center px-0" : "px-3",
                     active
                       ? "bg-white/10 text-white"
                       : "text-white/50 hover:text-white/80 hover:bg-white/5",
                   )}
-                  style={{ paddingLeft: "14px" }}
                 >
-                  <Icon className="size-4 shrink-0" strokeWidth={1.75} style={{ color: "white" }} />
-                  <span>{n.label}</span>
+                  <Icon
+                    className={cn("shrink-0", collapsed ? "size-5" : "size-4")}
+                    strokeWidth={1.75}
+                    style={{ color: "white" }}
+                  />
+                  {!collapsed && <span className="truncate">{n.label}</span>}
                 </Link>
               );
             });
@@ -155,8 +164,10 @@ export function Shell({
           <button
             onClick={() => setCollapsed((c) => !c)}
             aria-label={collapsed ? t("shell.expand_sidebar") : t("shell.collapse_sidebar")}
-            className="w-full flex items-center gap-2 py-2 rounded-lg text-white/30 hover:text-white/60 hover:bg-white/5 transition-all text-[13px] whitespace-nowrap"
-            style={{ paddingLeft: "14px" }}
+            className={cn(
+              "w-full flex items-center gap-2 px-3 py-2 rounded-lg text-white/30 hover:text-white/60 hover:bg-white/5 transition-all text-[13px]",
+              collapsed && "justify-center px-0",
+            )}
           >
             {collapsed
               ? <ChevronRight className="size-4" />
@@ -174,14 +185,15 @@ export function Shell({
               <Link
                 key={n.to}
                 to={n.to}
+                title={collapsed ? n.label : undefined}
                 className={cn(
-                  "flex items-center gap-3 py-2 rounded-lg text-[13px] transition-all duration-150 whitespace-nowrap",
+                  "flex items-center gap-3 py-2 rounded-lg text-[13px] transition-all duration-150",
+                  collapsed ? "justify-center px-0" : "px-3",
                   active ? "bg-white/10 text-white" : "text-white/50 hover:text-white/80 hover:bg-white/5",
                 )}
-                style={{ paddingLeft: "14px" }}
               >
-                <Icon className="size-4 shrink-0" strokeWidth={1.75} style={{ color: "white" }} />
-                <span className="truncate">{n.label}</span>
+                <Icon className={cn("shrink-0", collapsed ? "size-5" : "size-4")} strokeWidth={1.75} style={{ color: "white" }} />
+                {!collapsed && <span className="truncate">{n.label}</span>}
               </Link>
             );
           })}
@@ -190,7 +202,25 @@ export function Shell({
         <div className="pb-3" />
       </aside>
 
-      {/* Main content */}
+      {/* Drag handle on sidebar edge */}
+      <div
+        className="w-1 shrink-0 cursor-col-resize hover:bg-white/10 transition-colors"
+        onMouseDown={(e) => {
+          e.preventDefault();
+          dragStartX.current = e.clientX;
+          const onUp = (ev: MouseEvent) => {
+            if (dragStartX.current === null) return;
+            const dx = ev.clientX - dragStartX.current;
+            dragStartX.current = null;
+            if (dx < -40) setCollapsed(true);
+            if (dx > 40) setCollapsed(false);
+            window.removeEventListener("mouseup", onUp);
+          };
+          window.addEventListener("mouseup", onUp);
+        }}
+      />
+
+      {/* Main content — rounded card sitting on the dark sidebar bg */}
       <main className="flex-1 min-w-0 py-2 pr-2 overflow-hidden">
         <div className="h-full rounded-2xl bg-background overflow-auto">
           {pendingPathname ? <RouteSkeleton pathname={pendingPathname} /> : children}
