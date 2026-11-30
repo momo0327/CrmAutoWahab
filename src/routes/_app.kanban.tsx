@@ -88,13 +88,11 @@ function PipelinePage() {
                   <div
                     ref={provided.innerRef}
                     {...provided.droppableProps}
-                    className="flex flex-col rounded-xl transition-colors"
-                    style={{
-                      backgroundColor: snap.isDraggingOver
-                        ? `color-mix(in oklab, ${meta.accent} 18%, white)`
-                        : `color-mix(in oklab, ${meta.accent} 10%, white)`,
-                    }}
+                    className={`flex flex-col rounded-xl bg-card border border-border/60 transition-colors ${snap.isDraggingOver ? "bg-muted/40" : ""}`}
                   >
+                    {/* Colored top bar */}
+                    <div className="h-1 rounded-t-xl shrink-0" style={{ backgroundColor: meta.accent }} />
+
                     {/* Column header */}
                     <div className="px-3 pt-3 pb-2 flex items-center justify-between shrink-0">
                       <div className="flex items-center gap-2">
@@ -114,13 +112,9 @@ function PipelinePage() {
                             <PortalCard provided={p} snapshot={s}>
                               <div
                                 onClick={() => setSelected(c)}
-                                className={`rounded-xl border p-3.5 cursor-pointer select-none transition-all hover:shadow-sm ${
+                                className={`bg-background rounded-xl border border-border/60 p-3.5 cursor-pointer select-none transition-all hover:shadow-sm hover:border-border ${
                                   s.isDragging ? "shadow-lg rotate-1 opacity-90" : ""
                                 }`}
-                                style={{
-                                  backgroundColor: "white",
-                                  borderColor: `color-mix(in oklab, ${meta.accent} 20%, #e5e7eb)`,
-                                }}
                               >
                                 <div className="font-semibold text-[13px] leading-snug text-foreground">{c.name}</div>
                                 {c.address && (
