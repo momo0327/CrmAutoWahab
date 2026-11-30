@@ -85,11 +85,11 @@ export function Shell({
 
 
   return (
-    <div className="flex h-screen bg-[#111318] overflow-hidden">
-      {/* Sidebar — floating card */}
+    <div className="flex h-screen bg-sidebar overflow-hidden">
+      {/* Sidebar — full height, edge-flush */}
       <aside
         className={cn(
-          "shrink-0 bg-[#1a1d24] text-sidebar-foreground flex flex-col m-3 rounded-2xl transition-[width] duration-200 overflow-hidden",
+          "shrink-0 bg-sidebar text-sidebar-foreground flex flex-col transition-[width] duration-200 overflow-hidden",
           collapsed ? "w-[60px]" : "w-56",
         )}
       >
@@ -103,7 +103,7 @@ export function Shell({
             <span className="inline-flex items-center justify-center size-8 rounded-full bg-white/10 text-[11px] font-semibold text-white group-hover:bg-white/20 transition-colors">
               {initials}
             </span>
-            <span className="absolute bottom-0 right-0 size-2 rounded-full bg-success ring-2 ring-[#1a1d24]" />
+            <span className="absolute bottom-0 right-0 size-2 rounded-full bg-success ring-2 ring-sidebar" />
           </button>
           {!collapsed && (
             <div className="min-w-0 flex-1">
@@ -168,9 +168,11 @@ export function Shell({
         </div>
       </aside>
 
-      {/* Main content — floating card */}
-      <main className="flex-1 min-w-0 m-3 ml-0 rounded-2xl bg-background overflow-hidden">
-        {pendingPathname ? <RouteSkeleton pathname={pendingPathname} /> : children}
+      {/* Main content — rounded card sitting on the dark sidebar bg */}
+      <main className="flex-1 min-w-0 py-2 pr-2 overflow-hidden">
+        <div className="h-full rounded-2xl bg-background overflow-auto">
+          {pendingPathname ? <RouteSkeleton pathname={pendingPathname} /> : children}
+        </div>
       </main>
 
       <AlertDialog open={confirmSignOut} onOpenChange={setConfirmSignOut}>
