@@ -137,13 +137,14 @@ export function Shell({
                   collapsed ? "justify-center px-0" : "px-3",
                   active
                     ? "bg-white/10 text-white"
-                    : "text-white/50 hover:text-white/80 hover:bg-white/5",
+                    : "text-white/40 hover:text-white/70 hover:bg-white/5",
                 )}
               >
-                {active && (
-                  <span className="absolute left-0 top-1/2 -translate-y-1/2 w-0.5 h-5 rounded-full bg-white" />
-                )}
-                <Icon className={cn("shrink-0", collapsed ? "size-5" : "size-4")} strokeWidth={1.75} />
+                <Icon
+                  className={cn("shrink-0", collapsed ? "size-5" : "size-4")}
+                  strokeWidth={1.75}
+                  style={{ color: active ? "#93c5fd" : "#6b9fd4" }}
+                />
                 {!collapsed && <span className="truncate">{n.label}</span>}
               </Link>
             );
