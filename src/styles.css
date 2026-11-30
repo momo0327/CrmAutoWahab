@@ -108,11 +108,11 @@
   --stage-lost: #DC2626;
   --stage-no-answer: #F97316;
 
-  --sidebar: #0F172A;
+  --sidebar: #080E1E;
   --sidebar-foreground: #D5D7DC;
-  --sidebar-accent: #1E293B;
+  --sidebar-accent: #111827;
   --sidebar-accent-foreground: #FFFFFF;
-  --sidebar-border: #1E293B;
+  --sidebar-border: #111827;
 }
 
 @layer base {

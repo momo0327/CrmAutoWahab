@@ -87,7 +87,7 @@ export function Shell({
 
 
   return (
-    <div className="flex h-screen bg-sidebar overflow-hidden">
+    <div className="flex h-screen bg-[#080E1E] overflow-hidden">
       {/* Sidebar — full height, edge-flush */}
       <aside
         className={cn(
