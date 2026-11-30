@@ -1,5 +1,5 @@
 import { Link, useLocation, useNavigate, useRouterState } from "@tanstack/react-router";
-import { LogOut, ChevronLeft, ChevronRight, type LucideIcon } from "lucide-react";
+import { ChevronLeft, ChevronRight, type LucideIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { signOut } from "@/lib/auth";
 import { supabase } from "@/integrations/supabase/client";
@@ -112,15 +112,6 @@ export function Shell({
               <div className="text-[13px] font-medium text-white truncate">{displayName}</div>
               <div className="text-[11px] text-white/40 truncate">{roleLabel}</div>
             </div>
-          )}
-          {!collapsed && (
-            <button
-              onClick={() => setConfirmSignOut(true)}
-              title={t("shell.sign_out")}
-              className="shrink-0 p-1 rounded-md text-white/30 hover:text-white/70 transition-colors"
-            >
-              <LogOut className="size-3.5" />
-            </button>
           )}
         </div>
 
