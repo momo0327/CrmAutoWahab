@@ -7,22 +7,18 @@ import { useI18n, type Lang } from "@/lib/i18n";
 import { useServerFn } from "@tanstack/react-start";
 import { deleteAllCompaniesFn } from "@/lib/research.functions";
 import { toast } from "sonner";
-import { Download, Trash2, User, Phone, Bell, Users, LayoutGrid, BarChart3 } from "lucide-react";
+import { Download, Trash2, User, LayoutGrid } from "lucide-react";
 import { useEffect, useState } from "react";
 
 export const Route = createFileRoute("/_app/settings")({ component: SettingsPage });
 
-type TabKey = "profile" | "calling" | "notifications" | "team" | "integrations" | "billing";
+type TabKey = "profile" | "integrations";
 
 function SettingsPage() {
   const { t, lang, setLang } = useI18n();
   const TABS: { key: TabKey; label: string; icon: typeof User }[] = [
     { key: "profile", label: t("settings.tab.profile"), icon: User },
-    { key: "calling", label: t("settings.tab.calling"), icon: Phone },
-    { key: "notifications", label: t("settings.tab.notifications"), icon: Bell },
-    { key: "team", label: t("settings.tab.team"), icon: Users },
     { key: "integrations", label: t("settings.tab.integrations"), icon: LayoutGrid },
-    { key: "billing", label: t("settings.tab.billing"), icon: BarChart3 },
   ];
   const { user } = useAuth();
   const { companies, loading, refresh } = useCompanies();
@@ -219,44 +215,6 @@ function SettingsPage() {
             </div>
           )}
 
-          {tab === "calling" && (
-            <div className="space-y-6">
-              <div>
-                <h2 className="font-display text-xl tracking-wide">Calling</h2>
-                <p className="text-sm text-muted-foreground mt-1">Calling preferences and routing.</p>
-              </div>
-              <p className="text-sm text-muted-foreground">
-                Calling is powered by Sinch. No per-user configuration required — calling is ready out of the box.
-              </p>
-            </div>
-          )}
-
-          {tab === "notifications" && (
-            <div className="space-y-6">
-              <div>
-                <h2 className="font-display text-xl tracking-wide">Notifications</h2>
-                <p className="text-sm text-muted-foreground mt-1">Choose what you want to be alerted about.</p>
-              </div>
-              <div className="divide-y">
-                <ToggleRow title="Desktop push notifications" desc="Incoming calls, new leads, mentions" />
-                <ToggleRow title="New voicemail" desc="Email transcript when a voicemail arrives" />
-                <ToggleRow title="Daily performance digest" desc="Summary at 17:00 each working day" />
-                <ToggleRow title="Lead stage changes" desc="When your leads move to Negotiating or Closing" />
-                <ToggleRow title="Team @mentions" desc="When a colleague tags you in a call note" />
-              </div>
-            </div>
-          )}
-
-          {tab === "team" && (
-            <div className="space-y-6">
-              <div>
-                <h2 className="font-display text-xl tracking-wide">Team & Agents</h2>
-                <p className="text-sm text-muted-foreground mt-1">Manage who has access.</p>
-              </div>
-              <p className="text-sm text-muted-foreground">Invite teammates from the Admin area.</p>
-            </div>
-          )}
-
           {tab === "integrations" && (
             <div className="space-y-6">
               <div>
@@ -274,15 +232,6 @@ function SettingsPage() {
             </div>
           )}
 
-          {tab === "billing" && (
-            <div className="space-y-6">
-              <div>
-                <h2 className="font-display text-xl tracking-wide">Billing</h2>
-                <p className="text-sm text-muted-foreground mt-1">Plan and invoices.</p>
-              </div>
-              <p className="text-sm text-muted-foreground">Billing is managed via your Lovable workspace.</p>
-            </div>
-          )}
         </section>
       </div>
     </div>
@@ -298,27 +247,3 @@ function Field({ label, value }: { label: string; value: string }) {
   );
 }
 
-function ToggleRow({ title, desc }: { title: string; desc: string }) {
-  const [on, setOn] = useState(true);
-  return (
-    <div className="flex items-center justify-between gap-4 py-5">
-      <div>
-        <div className="font-medium text-sm">{title}</div>
-        <div className="text-xs text-muted-foreground mt-0.5">{desc}</div>
-      </div>
-      <button
-        onClick={() => setOn((v) => !v)}
-        className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-          on ? "bg-primary" : "bg-muted"
-        }`}
-        aria-pressed={on}
-      >
-        <span
-          className={`inline-block size-5 transform rounded-full bg-white shadow transition-transform ${
-            on ? "translate-x-5" : "translate-x-0.5"
-          }`}
-        />
-      </button>
-    </div>
-  );
-}
