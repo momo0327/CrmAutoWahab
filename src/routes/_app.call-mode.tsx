@@ -37,6 +37,9 @@ import {
 
 export const Route = createFileRoute("/_app/call-mode")({ component: CallModePage });
 
+const countTrucksInVehicles = (c: { vehicles?: unknown }) =>
+  ((c.vehicles as any[]) ?? []).filter((v: any) => v.type?.toLowerCase() === "lastbil").length;
+
 // ─── Auto-answer helpers (shared with CompanyDrawer) ──────────────────────────
 const AUTO_ANSWERS_KEY = "schedule_auto_answers";
 const DEFAULT_ANSWERS = ["Follow-up call", "Återkoppla", "Prisförfrågan", "Boka möte"];
@@ -84,11 +87,12 @@ function CallModePage() {
       // Restore last company position by ID — use sorted order if sort is active
       try {
         const lastId = localStorage.getItem(CALL_MODE_COMPANY_KEY);
-        if (lastId && truckSort) {
-          const countT = (c: Company) =>
-            ((c.vehicles as any[]) ?? []).filter((v: any) => v.type?.toLowerCase() === "lastbil").length;
+        if (lastId && truckSort && vehicleMap.size > 0) {
           const sorted = [...filtered].sort((a, b) => {
-            const diff = countT(b) - countT(a);
+            const av = (vehicleMap.get(a.id) ?? []) as any[];
+            const bv = (vehicleMap.get(b.id) ?? []) as any[];
+            const diff = bv.filter((v: any) => v.type?.toLowerCase() === "lastbil").length
+                       - av.filter((v: any) => v.type?.toLowerCase() === "lastbil").length;
             return truckSort === "most" ? diff : -diff;
           });
           const restored = sorted.findIndex((c) => c.id === lastId);
@@ -119,20 +123,34 @@ function CallModePage() {
   const [animating, setAnimating] = useState(false);
   const [truckSort, setTruckSort] = useState<"most" | "least" | null>(null);
   const [truckSortOpen, setTruckSortOpen] = useState(false);
+  const [vehicleMap, setVehicleMap] = useState<Map<string, unknown[]>>(new Map());
   const cardRef = useRef<HTMLDivElement>(null);
 
   // Touch swipe
   const touchStartX = useRef<number | null>(null);
 
-  const countTrucks = (c: Company) =>
-    ((c.vehicles as any[]) ?? []).filter((v: any) => v.type?.toLowerCase() === "lastbil").length;
+  // Fetch vehicles on-demand when truck sort activates
+  useEffect(() => {
+    if (!truckSort) return;
+    supabase.from("companies").select("id,vehicles").is("archived_folder_id" as any, null)
+      .then(({ data }) => {
+        if (!data) return;
+        const m = new Map<string, unknown[]>();
+        for (const r of data as { id: string; vehicles: unknown[] }[]) m.set(r.id, r.vehicles ?? []);
+        setVehicleMap(m);
+      });
+  }, [truckSort]);
 
-  const sortedQueue = truckSort
-    ? [...queue].sort((a, b) => {
-        const diff = countTrucks(b) - countTrucks(a);
-        return truckSort === "most" ? diff : -diff;
-      })
-    : queue;
+  const sortedQueue = useMemo(() => {
+    if (!truckSort) return queue;
+    return [...queue].sort((a, b) => {
+      const av = (vehicleMap.get(a.id) ?? []) as any[];
+      const bv = (vehicleMap.get(b.id) ?? []) as any[];
+      const diff = bv.filter((v: any) => v.type?.toLowerCase() === "lastbil").length
+                 - av.filter((v: any) => v.type?.toLowerCase() === "lastbil").length;
+      return truckSort === "most" ? diff : -diff;
+    });
+  }, [queue, truckSort, vehicleMap]);
 
   const company = sortedQueue[idx] ?? null;
 
@@ -156,14 +174,16 @@ function CallModePage() {
     }, 280);
   }
 
+  const navigateRef = useRef(navigate);
+  navigateRef.current = navigate;
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (e.key === "ArrowRight") navigate("right");
-      if (e.key === "ArrowLeft") navigate("left");
+      if (e.key === "ArrowRight") navigateRef.current("right");
+      if (e.key === "ArrowLeft") navigateRef.current("left");
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  });
+  }, []);
 
   const isCustomSelected = selectedStatus.startsWith("custom:");
   const selectedCustom = isCustomSelected ? customStatuses.find((cs) => cs.id === selectedStatus.slice(7)) : null;

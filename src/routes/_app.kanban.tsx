@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { DragDropContext, Droppable, Draggable, type DropResult, type DraggableProvided, type DraggableStateSnapshot } from "@hello-pangea/dnd";
 import { CompanyDrawer } from "@/components/CompanyDrawer";
@@ -56,9 +56,7 @@ function PipelinePage() {
     })),
   [companies]);
 
-  if (loading) return <KanbanSkeleton />;
-
-  async function onDragEnd(r: DropResult) {
+  const onDragEnd = useCallback((r: DropResult) => {
     if (!r.destination) return;
     const newStatus = r.destination.droppableId as Status;
     const company = companies.find((c) => c.id === r.draggableId);
@@ -67,7 +65,9 @@ function PipelinePage() {
     updateStatus(r.draggableId, newStatus).then(({ data }) => {
       if (data) upsertCompany(data as Company);
     });
-  }
+  }, [companies, upsertCompany]);
+
+  if (loading) return <KanbanSkeleton />;
 
   return (
     <div className="flex flex-col h-full overflow-hidden">
@@ -149,7 +149,7 @@ function PipelinePage() {
 
       {selected && (
         <CompanyDrawer
-          company={companies.find((c) => c.id === selected.id) ?? selected}
+          company={selected}
           onClose={() => setSelected(null)}
           onCompanyChange={(c) => { upsertCompany(c); setSelected(c); }}
           onCompanyDeleted={(id) => removeCompanies([id])}

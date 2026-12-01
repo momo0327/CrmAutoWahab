@@ -4,7 +4,7 @@ import { useCompanies, type CallLog } from "@/lib/companies";
 import { DashboardSkeleton } from "@/components/PageSkeletons";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
-import { listSchedules, getWeekFromToday, isSameDay, type ScheduledCall } from "@/lib/schedule";
+import { listSchedules, getWeekFromToday, type ScheduledCall } from "@/lib/schedule";
 import { Building2, PhoneCall, TrendingUp, CheckCircle2, Search, ArrowRight, PhoneIncoming, PhoneOutgoing, PhoneMissed, Calendar as CalendarIcon } from "lucide-react";
 
 export const Route = createFileRoute("/_app/")({ component: Dashboard });
@@ -15,6 +15,9 @@ function getGreeting() {
   if (h < 17) return "God dag";
   return "God kväll";
 }
+
+// Stable — computed once at module load, never changes within a session.
+const THIS_WEEK = getWeekFromToday();
 
 function Dashboard() {
   const { companies, loading } = useCompanies();
@@ -50,7 +53,7 @@ function Dashboard() {
 
     async function fetchCalls() {
       const [{ data: recent }, { count }] = await Promise.all([
-        supabase.from("call_logs").select("*").order("created_at", { ascending: false }).limit(10),
+        supabase.from("call_logs").select("id,direction,outcome,status,duration,created_at,company_id,to_number,note").order("created_at", { ascending: false }).limit(10),
         supabase.from("call_logs").select("*", { count: "exact", head: true }).gte("created_at", todayStart.toISOString()),
       ]);
       setCalls((recent ?? []) as CallLog[]);
@@ -76,23 +79,24 @@ function Dashboard() {
     return m;
   }, [companies]);
 
+  const kpiItems = useMemo(() => {
+    let researched = 0, inProgress = 0, closed = 0;
+    for (const c of companies) {
+      if (c.researched_at) researched++;
+      if (c.status === "deal_made") closed++;
+      else if (["follow_up", "sending_pictures", "in_negotiation", "price_disagreement"].includes(c.status)) inProgress++;
+    }
+    return [
+      { label: "Companies", value: companies.length, icon: Building2 },
+      { label: "Researched", value: researched, icon: Search },
+      { label: "Calls today", value: callsTodayCount, icon: PhoneCall },
+      { label: "In progress", value: inProgress, icon: TrendingUp },
+      { label: "Deals closed", value: closed, icon: CheckCircle2 },
+    ];
+  }, [companies, callsTodayCount]);
+
   if (loading) return <DashboardSkeleton />;
 
-  const stats = {
-    total: companies.length,
-    researched: companies.filter((c) => c.researched_at).length,
-    callsToday: callsTodayCount,
-    inProgress: companies.filter((c) => ["follow_up", "sending_pictures", "in_negotiation", "price_disagreement"].includes(c.status)).length,
-    closed: companies.filter((c) => c.status === "deal_made").length,
-  };
-
-  const items = [
-    { label: "Companies", value: stats.total, icon: Building2 },
-    { label: "Researched", value: stats.researched, icon: Search },
-    { label: "Calls today", value: stats.callsToday, icon: PhoneCall },
-    { label: "In progress", value: stats.inProgress, icon: TrendingUp },
-    { label: "Deals closed", value: stats.closed, icon: CheckCircle2 },
-  ];
 
   return (
     <div className="p-8 space-y-6 w-full">
@@ -107,7 +111,7 @@ function Dashboard() {
 
       {/* KPI strip */}
       <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-        {items.map((it) => {
+        {kpiItems.map((it) => {
           const Icon = it.icon;
           return (
             <div key={it.label} className="bg-card border rounded-xl p-5">
@@ -190,7 +194,19 @@ function WeekPreview({
   schedules: ScheduledCall[];
   companyById: Map<string, string>;
 }) {
-  const week = getWeekFromToday();
+  // Group schedules by date string once instead of filtering 7× per render.
+  const byDay = useMemo(() => {
+    const m = new Map<string, ScheduledCall[]>();
+    for (const s of schedules) {
+      const d = new Date(s.scheduled_at);
+      const key = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+      if (!m.has(key)) m.set(key, []);
+      m.get(key)!.push(s);
+    }
+    for (const list of m.values()) list.sort((a, b) => a.scheduled_at.localeCompare(b.scheduled_at));
+    return m;
+  }, [schedules]);
+
   return (
     <section className="bg-card border rounded-xl p-6">
       <header className="flex items-center justify-between mb-5">
@@ -209,10 +225,9 @@ function WeekPreview({
         </Link>
       </header>
       <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
-        {week.map((day, idx) => {
-          const dayItems = schedules
-            .filter((s) => isSameDay(new Date(s.scheduled_at), day))
-            .sort((a, b) => a.scheduled_at.localeCompare(b.scheduled_at));
+        {THIS_WEEK.map((day, idx) => {
+          const key = `${day.getFullYear()}-${day.getMonth()}-${day.getDate()}`;
+          const dayItems = byDay.get(key) ?? [];
           const isToday = idx === 0;
           const dateStr = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`;
           return (

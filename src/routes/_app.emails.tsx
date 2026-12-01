@@ -7,7 +7,7 @@ import { CompanyDrawer } from "@/components/CompanyDrawer";
 import { Mail, Search, Trash2, Download, FileText, FileSpreadsheet, Plus, X, Send, Pencil, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import * as XLSX from "xlsx";
-import type { Company } from "@/lib/companies";
+import { useCompanies, type Company } from "@/lib/companies";
 import { getSentEmailsFn, getEmailTemplatesFn, saveEmailTemplateFn, deleteEmailTemplateFn } from "@/lib/email.functions";
 import { EmailsSkeleton } from "@/components/PageSkeletons";
 
@@ -30,6 +30,7 @@ type EmailRow = { id: string; name: string; email: string; email_category_id: st
 type SentLog = { id: string; to_email: string; from_email: string; subject: string; body: string; sent_at: string; company_id: string | null };
 
 function EmailsPage() {
+  const { companies, loading: companiesLoading, upsertCompany } = useCompanies();
   const [tab, setTab] = useState<"emails" | "sent">("emails");
   const [sentLogs, setSentLogs] = useState<SentLog[]>([]);
   const [sentLoading, setSentLoading] = useState(false);
@@ -68,8 +69,6 @@ function EmailsPage() {
     setTemplates((prev) => prev.filter((t) => t.id !== id));
   }
 
-  const [rows, setRows] = useState<EmailRow[]>([]);
-  const [loading, setLoading] = useState(true);
   const [categories, setCategories] = useState<EmailCategory[]>([]);
   const [categoryFilter, setCategoryFilter] = useState<string | "all">("all");
 
@@ -92,30 +91,15 @@ function EmailsPage() {
     if (data) setCategories(data as unknown as EmailCategory[]);
   }
 
-  async function load() {
-    setLoading(true);
-    const PAGE = 1000;
-    let all: EmailRow[] = [];
-    let from = 0;
-    for (;;) {
-      const { data, error } = await supabase
-        .from("companies")
-        .select("id, name, email, email_category_id")
-        .not("email", "is", null)
-        .range(from, from + PAGE - 1);
-      if (error) { toast.error(error.message); break; }
-      const page = ((data ?? []) as any[]).filter((r) => r.email) as EmailRow[];
-      all = all.concat(page);
-      if (!data || data.length < PAGE) break;
-      from += PAGE;
-    }
-    setRows(all);
-    setLoading(false);
-  }
+  // Derive email rows from the shared companies context — no separate fetch needed.
+  const rows = useMemo<EmailRow[]>(() =>
+    companies
+      .filter((c) => c.email)
+      .map((c) => ({ id: c.id, name: c.name, email: c.email!, email_category_id: c.email_category_id })),
+  [companies]);
 
   useEffect(() => {
     loadCategories();
-    load();
   }, []);
 
   useEffect(() => {
@@ -148,7 +132,6 @@ function EmailsPage() {
   async function deleteCategory(id: string) {
     await supabase.from("email_categories" as any).delete().eq("id", id);
     setCategories((prev) => prev.filter((c) => c.id !== id));
-    setRows((prev) => prev.map((r) => r.email_category_id === id ? { ...r, email_category_id: null } : r));
     if (categoryFilter === id) setCategoryFilter("all");
   }
 
@@ -158,7 +141,7 @@ function EmailsPage() {
       .update({ email_category_id: categoryId } as any)
       .eq("id", companyId);
     if (error) return toast.error(error.message);
-    setRows((prev) => prev.map((r) => r.id === companyId ? { ...r, email_category_id: categoryId } : r));
+    // companies context updates via realtime — no local setRows needed
   }
 
   const filtered = useMemo(() => {
@@ -212,12 +195,12 @@ function EmailsPage() {
     const ids = Array.from(selectedIds);
     const { error } = await supabase.from("companies").update({ email: null }).in("id", ids);
     if (error) return toast.error(error.message);
-    setRows((prev) => prev.filter((r) => !selectedIds.has(r.id)));
     setSelectedIds(new Set());
+    // companies context updates via realtime — rows derived automatically
     toast.success(`Cleared ${ids.length} email${ids.length === 1 ? "" : "s"}`);
   }
 
-  if (loading && tab === "emails") return <EmailsSkeleton />;
+  if (companiesLoading && tab === "emails") return <EmailsSkeleton />;
 
   return (
     <div className="p-8 space-y-6 w-full">
@@ -647,15 +630,10 @@ function EmailsPage() {
           onClose={() => setSelectedCompany(null)}
           onCompanyChange={(updated) => {
             setSelectedCompany(updated);
-            setRows((prev) =>
-              updated.email
-                ? prev.map((r) => r.id === updated.id ? { ...r, name: updated.name, email: updated.email! } : r)
-                : prev.filter((r) => r.id !== updated.id),
-            );
+            upsertCompany(updated);
           }}
           onCompanyDeleted={(id) => {
             setSelectedCompany(null);
-            setRows((prev) => prev.filter((r) => r.id !== id));
           }}
         />
       )}

@@ -69,7 +69,6 @@ function CallsHistoryPage() {
   const [filter, setFilter] = useState<CallFilter>("all");
   const [companyNames, setCompanyNames] = useState<Map<string, string>>(new Map());
 
-  const companyById = companyNames;
 
   useEffect(() => {
     (async () => {
@@ -125,37 +124,32 @@ function CallsHistoryPage() {
     };
   }, []);
 
-  const stats = useMemo(() => {
+  const { stats, counts } = useMemo(() => {
     const today = new Date().toDateString();
-    const isToday = (c: CallLog) => new Date(c.created_at).toDateString() === today;
-    const todays = calls.filter(isToday);
-    const inbound = calls.filter((c) => c.direction === "inbound").length;
-    const outbound = calls.filter((c) => c.direction !== "inbound").length;
-    const answered = calls.filter((c) => c.status === "answered" || (c.duration ?? 0) > 0).length;
-    const totalSec = calls.reduce((acc, c) => acc + (c.duration ?? 0), 0);
+    let todayCount = 0, inbound = 0, outbound = 0, answeredCount = 0, notAnsweredCount = 0, totalSec = 0;
+    for (const c of calls) {
+      if (new Date(c.created_at).toDateString() === today) todayCount++;
+      if (c.direction === "inbound") inbound++; else outbound++;
+      if (isAnswered(c)) answeredCount++;
+      if (isNotAnswered(c)) notAnsweredCount++;
+      totalSec += c.duration ?? 0;
+    }
     return {
-      total: todays.length,
-      totalAll: calls.length,
-      inbound,
-      outbound,
-      connectRate: calls.length ? Math.round((answered / calls.length) * 100) : 0,
-      talkHrs: (totalSec / 3600).toFixed(1),
-    };
-  }, [calls]);
-
-  const counts = useMemo(() => {
-    return {
-      all: calls.length,
-      outbound: calls.filter((c) => c.direction !== "inbound").length,
-      answered: calls.filter(isAnswered).length,
-      not_answered: calls.filter(isNotAnswered).length,
+      stats: {
+        total: todayCount,
+        inbound,
+        outbound,
+        connectRate: calls.length ? Math.round((answeredCount / calls.length) * 100) : 0,
+        talkHrs: (totalSec / 3600).toFixed(1),
+      },
+      counts: { all: calls.length, outbound, answered: answeredCount, not_answered: notAnsweredCount },
     };
   }, [calls]);
 
   const filtered = useMemo(() => {
     const term = q.trim().toLowerCase();
     return calls.filter((c) => {
-      const name = (c.company_id && companyById.get(c.company_id)) || "";
+      const name = (c.company_id && companyNames.get(c.company_id)) || "";
       if (filter === "outbound" && c.direction === "inbound") return false;
       if (filter === "answered" && !isAnswered(c)) return false;
       if (filter === "not_answered" && !isNotAnswered(c)) return false;
@@ -167,7 +161,7 @@ function CallsHistoryPage() {
         (c.status ?? "").toLowerCase().includes(term)
       );
     });
-  }, [calls, companyById, q, filter]);
+  }, [calls, companyNames, q, filter]);
 
   // Group by day
   const grouped = useMemo(() => {
@@ -192,10 +186,10 @@ function CallsHistoryPage() {
       {/* KPI cards */}
       <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
         <KpiCard label="Total calls" value={stats.total.toString()} suffix="today" />
-        <KpiCard label="Inbound" value="—" disabled />
-        <KpiCard label="Outbound" value="—" disabled />
-        <KpiCard label="Connect rate" value="—" disabled />
-        <KpiCard label="Talk time" value="—" disabled />
+        <KpiCard label="Inbound" value={stats.inbound.toString()} />
+        <KpiCard label="Outbound" value={stats.outbound.toString()} />
+        <KpiCard label="Connect rate" value={`${stats.connectRate}%`} />
+        <KpiCard label="Talk time" value={`${stats.talkHrs}h`} />
       </div>
 
       {/* Filters */}
@@ -291,7 +285,7 @@ function CallsHistoryPage() {
                       : answered
                         ? "bg-success/15 text-success"
                         : "bg-muted text-muted-foreground";
-                  const name = (c.company_id && companyById.get(c.company_id)) || "Unknown";
+                  const name = (c.company_id && companyNames.get(c.company_id)) || "Unknown";
                   return (
                     <tr key={c.id} className="border-t hover:bg-muted/30">
                       <td className="px-5 py-3">

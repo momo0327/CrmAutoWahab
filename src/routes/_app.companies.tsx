@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState, useMemo, useEffect, useRef } from "react";
+import { supabase } from "@/integrations/supabase/client";
 import { useServerFn } from "@tanstack/react-start";
 import { ImportDialog } from "@/components/ImportDialog";
 import { AddCompanyDialog } from "@/components/AddCompanyDialog";
@@ -13,13 +14,16 @@ import { Progress } from "@/components/ui/progress";
 
 import { useCompanies, STATUS_META, STATUS_ORDER, type Company, type Status } from "@/lib/companies";
 import { CompanyStatusBadge } from "@/components/CompanyStatusBadge";
-import { useCustomStatuses, type CustomStatus } from "@/lib/custom-statuses";
+import { useCustomStatuses } from "@/lib/custom-statuses";
 import { CompaniesSkeleton } from "@/components/PageSkeletons";
 import { researchCompanyFn, deleteCompaniesFn } from "@/lib/research.functions";
 import { Plus, Loader2, Sparkles, Search, UserPlus, Trash2, Archive as ArchiveIcon, SlidersHorizontal, ChevronDown } from "lucide-react";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/_app/companies")({ component: CompaniesPage });
+
+const countTrucks = (c: { vehicles?: unknown }) =>
+  ((c.vehicles as any[]) ?? []).filter((v: any) => v.type?.toLowerCase() === "lastbil").length;
 
 function CompaniesPage() {
   const { companies, loading, refresh, upsertCompany, refetchCompany, removeCompanies } = useCompanies();
@@ -38,42 +42,62 @@ function CompaniesPage() {
   const [visibleCount, setVisibleCount] = useState(100);
   const [truckSort, setTruckSort] = useState<"most" | "least" | null>(null);
   const [truckSortOpen, setTruckSortOpen] = useState(false);
+  // vehicles fetched on-demand when truck sort activates — not in the main list query
+  const [vehicleMap, setVehicleMap] = useState<Map<string, unknown[]>>(new Map());
+
+  useEffect(() => {
+    if (!truckSort) return;
+    supabase.from("companies").select("id,vehicles").is("archived_folder_id" as any, null)
+      .then(({ data }) => {
+        if (!data) return;
+        const m = new Map<string, unknown[]>();
+        for (const r of data as { id: string; vehicles: unknown[] }[]) m.set(r.id, r.vehicles ?? []);
+        setVehicleMap(m);
+      });
+  }, [truckSort]);
   const research = useServerFn(researchCompanyFn);
   const deleteMany = useServerFn(deleteCompaniesFn);
 
-  const statusCounts = STATUS_ORDER.reduce(
-    (acc, status) => ({ ...acc, [status]: companies.filter((c) => c.status === status && !c.custom_status_id).length }),
-    {} as Record<Status, number>,
-  );
+  const { statusCounts, customStatusCounts } = useMemo(() => {
+    const sc = {} as Record<Status, number>;
+    for (const s of STATUS_ORDER) sc[s] = 0;
+    const cc = new Map<string, number>();
+    for (const c of companies) {
+      if (c.custom_status_id) {
+        cc.set(c.custom_status_id, (cc.get(c.custom_status_id) ?? 0) + 1);
+      } else {
+        sc[c.status] = (sc[c.status] ?? 0) + 1;
+      }
+    }
+    return { statusCounts: sc, customStatusCounts: cc };
+  }, [companies]);
 
   const filtered = useMemo(() => {
+    const qLower = q.toLowerCase();
     let result = companies.filter((c) => {
-      let matchesStatus = false;
       if (statusFilter === "all") {
-        matchesStatus = true;
+        // ok
       } else if (statusFilter.startsWith("custom:")) {
-        matchesStatus = c.custom_status_id === statusFilter.slice(7);
+        if (c.custom_status_id !== statusFilter.slice(7)) return false;
       } else {
-        matchesStatus = c.status === statusFilter && !c.custom_status_id;
+        if (c.status !== statusFilter || c.custom_status_id) return false;
       }
-      const matchesSearch =
-        !q ||
-        c.name.toLowerCase().includes(q.toLowerCase()) ||
-        c.org_number?.includes(q);
-      return matchesStatus && matchesSearch;
+      if (q && !c.name.toLowerCase().includes(qLower) && !c.org_number?.includes(q)) return false;
+      return true;
     });
 
-    if (truckSort) {
+    if (truckSort && vehicleMap.size > 0) {
       result = [...result].sort((a, b) => {
-        const countTrucks = (c: typeof a) =>
-          ((c.vehicles as any[]) ?? []).filter((v: any) => v.type?.toLowerCase() === "lastbil").length;
-        const diff = countTrucks(b) - countTrucks(a);
+        const av = (vehicleMap.get(a.id) ?? []) as any[];
+        const bv = (vehicleMap.get(b.id) ?? []) as any[];
+        const diff = bv.filter((v) => v.type?.toLowerCase() === "lastbil").length
+                   - av.filter((v) => v.type?.toLowerCase() === "lastbil").length;
         return truckSort === "most" ? diff : -diff;
       });
     }
 
     return result;
-  }, [companies, statusFilter, q, truckSort]);
+  }, [companies, statusFilter, q, truckSort, vehicleMap]);
 
   // Reset window when filters change so we don't render a stale large slice.
   useEffect(() => { setVisibleCount(100); }, [statusFilter, q, truckSort]);
@@ -186,13 +210,58 @@ function CompaniesPage() {
       </header>
 
       <div className="space-y-4">
-        <StatusFilterRow
-          statusFilter={statusFilter}
-          setStatusFilter={setStatusFilter}
-          companies={companies}
-          statusCounts={statusCounts}
-          customStatuses={customStatuses}
-        />
+        <div className="flex gap-3 overflow-x-auto pb-1">
+          <button
+            onClick={() => setStatusFilter("all")}
+            className={`inline-flex shrink-0 items-center gap-3 rounded-full border px-5 py-3 text-sm font-medium transition ${
+              statusFilter === "all" ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:bg-muted"
+            }`}
+          >
+            All
+            <span className={`rounded-full px-2 py-0.5 text-xs ${statusFilter === "all" ? "bg-primary-foreground/20" : "bg-muted text-muted-foreground"}`}>
+              {companies.length}
+            </span>
+          </button>
+          {STATUS_ORDER.map((status) => {
+            const meta = STATUS_META[status];
+            const active = statusFilter === status;
+            return (
+              <button
+                key={status}
+                onClick={() => setStatusFilter(status)}
+                className={`inline-flex shrink-0 items-center gap-3 rounded-full border px-5 py-3 text-sm font-medium transition ${
+                  active ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:bg-muted"
+                }`}
+              >
+                <span className={`size-2 rounded-full shrink-0 ${meta.dot}`} />
+                {meta.label}
+                <span className={`rounded-full px-2 py-0.5 text-xs ${active ? "bg-primary-foreground/20" : "bg-muted text-muted-foreground"}`}>
+                  {statusCounts[status]}
+                </span>
+              </button>
+            );
+          })}
+          {customStatuses.map((cs) => {
+            const key = `custom:${cs.id}` as const;
+            const active = statusFilter === key;
+            const count = customStatusCounts.get(cs.id) ?? 0;
+            return (
+              <button
+                key={cs.id}
+                onClick={() => setStatusFilter(key)}
+                className={`inline-flex shrink-0 items-center gap-3 rounded-full border px-5 py-3 text-sm font-medium transition ${
+                  active ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:bg-muted"
+                }`}
+              >
+                <span className="size-2 rounded-full shrink-0" style={{ backgroundColor: cs.color }} />
+                {cs.label}
+                <span className={`rounded-full px-2 py-0.5 text-xs ${active ? "bg-primary-foreground/20" : "bg-muted text-muted-foreground"}`}>
+                  {count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
 
         <div className="flex items-center gap-2">
           <div className="relative">
@@ -365,10 +434,7 @@ function CompaniesPage() {
       {addOpen && (
         <AddCompanyDialog
           onClose={() => setAddOpen(false)}
-          onAdded={async (id) => {
-            await refresh();
-            researchOne(id);
-          }}
+          onAdded={(id) => { researchOne(id); }}
         />
       )}
       {selected && (
@@ -425,115 +491,6 @@ function CompaniesPage() {
           </div>
         </DialogContent>
       </Dialog>
-    </div>
-  );
-}
-
-const VISIBLE_DEFAULT = 5;
-
-function StatusFilterRow({
-  statusFilter,
-  setStatusFilter,
-  companies,
-  statusCounts,
-  customStatuses,
-}: {
-  statusFilter: Status | "all" | `custom:${string}`;
-  setStatusFilter: (v: Status | "all" | `custom:${string}`) => void;
-  companies: Company[];
-  statusCounts: Record<Status, number>;
-  customStatuses: CustomStatus[];
-}) {
-  const [expanded, setExpanded] = useState(false);
-
-  type Chip =
-    | { kind: "all" }
-    | { kind: "status"; status: Status }
-    | { kind: "custom"; cs: CustomStatus };
-
-  const allChips: Chip[] = [
-    { kind: "all" },
-    ...STATUS_ORDER.map((s): Chip => ({ kind: "status", status: s })),
-    ...customStatuses.map((cs): Chip => ({ kind: "custom", cs })),
-  ];
-
-  const activeIdx = allChips.findIndex((c) => {
-    if (c.kind === "all") return statusFilter === "all";
-    if (c.kind === "status") return statusFilter === c.status;
-    return statusFilter === `custom:${c.cs.id}`;
-  });
-
-  const visibleChips = expanded
-    ? allChips
-    : allChips.filter((_, i) => i < VISIBLE_DEFAULT || i === activeIdx);
-
-  const hiddenCount = allChips.length - VISIBLE_DEFAULT;
-
-  function chipClass(active: boolean) {
-    return `inline-flex shrink-0 items-center gap-3 rounded-full border px-5 py-3 text-sm font-medium transition ${
-      active ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:bg-muted"
-    }`;
-  }
-  function countClass(active: boolean) {
-    return `rounded-full px-2 py-0.5 text-xs ${active ? "bg-primary-foreground/20" : "bg-muted text-muted-foreground"}`;
-  }
-
-  return (
-    <div className="flex flex-wrap gap-2">
-      {visibleChips.map((chip) => {
-        if (chip.kind === "all") {
-          const active = statusFilter === "all";
-          return (
-            <button key="all" onClick={() => setStatusFilter("all")} className={chipClass(active)}>
-              All
-              <span className={countClass(active)}>{companies.length}</span>
-            </button>
-          );
-        }
-        if (chip.kind === "status") {
-          const { status } = chip;
-          const meta = STATUS_META[status];
-          const active = statusFilter === status;
-          return (
-            <button key={status} onClick={() => setStatusFilter(status)} className={chipClass(active)}>
-              <span className={`size-2 rounded-full shrink-0 ${meta.dot}`} />
-              {meta.label}
-              <span className={countClass(active)}>{statusCounts[status]}</span>
-            </button>
-          );
-        }
-        const { cs } = chip;
-        const key = `custom:${cs.id}` as const;
-        const active = statusFilter === key;
-        const count = companies.filter((c) => c.custom_status_id === cs.id).length;
-        return (
-          <button key={cs.id} onClick={() => setStatusFilter(key)} className={chipClass(active)}>
-            <span className="size-2 rounded-full shrink-0" style={{ backgroundColor: cs.color }} />
-            {cs.label}
-            <span className={countClass(active)}>{count}</span>
-          </button>
-        );
-      })}
-
-      {hiddenCount > 0 && (
-        <button
-          onClick={() => setExpanded((e) => !e)}
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-full border px-4 py-3 text-sm font-medium bg-card hover:bg-muted transition"
-        >
-          {expanded ? (
-            <span className="text-muted-foreground">Show less</span>
-          ) : (
-            <>
-              <span className="flex gap-0.5 items-center">
-                <span className="size-1.5 rounded-full bg-muted-foreground/60" />
-                <span className="size-1.5 rounded-full bg-muted-foreground/60" />
-                <span className="size-1.5 rounded-full bg-muted-foreground/60" />
-              </span>
-              <span className="text-muted-foreground text-xs">{hiddenCount}</span>
-            </>
-          )}
-        </button>
-      )}
     </div>
   );
 }

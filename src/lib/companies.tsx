@@ -36,6 +36,11 @@ type CompaniesContextValue = {
 
 const CompaniesContext = createContext<CompaniesContextValue | null>(null);
 
+// Columns fetched for the list view — excludes research_raw (large scraped JSON).
+// refetchCompany uses select("*") to get the full row when a drawer opens.
+// vehicles excluded here — only needed in drawer (select("*")) and for truck-sort (fetched on demand).
+const LIST_COLUMNS = "id,name,status,custom_status_id,phones,email,email_category_id,fleet_size,address,org_number,website,contact_person,notes,last_contact,created_at,updated_at,user_id,trucks_info,researched_at,status_changed_at,archived_at,archived_folder_id" as const;
+
 export function CompaniesProvider({ children }: { children: ReactNode }) {
   const [companies, setCompanies] = useState<Company[]>([]);
   const [loading, setLoading] = useState(true);
@@ -70,7 +75,7 @@ export function CompaniesProvider({ children }: { children: ReactNode }) {
       // it's only needed in the drawer/call-mode, which do a full select("*") on open.
       const { data, error } = await supabase
         .from("companies")
-        .select("id,name,status,custom_status_id,phones,email,email_category_id,fleet_size,address,org_number,website,contact_person,notes,last_contact,created_at,updated_at,user_id,trucks_info,researched_at,status_changed_at,archived_at,archived_folder_id,vehicles")
+        .select(LIST_COLUMNS)
         .is("archived_folder_id" as any, null)
         .order("created_at", { ascending: false })
         .order("id", { ascending: false })
@@ -92,17 +97,25 @@ export function CompaniesProvider({ children }: { children: ReactNode }) {
     const channel = supabase
       .channel("companies-changes")
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "companies" }, (payload) => {
-        const row = payload.new as Company & { archived_folder_id?: string | null };
-        if (row.archived_folder_id) return;
-        upsertCompany(row);
+        // REPLICA IDENTITY FULL means payload includes research_raw — refetch lightweight columns only.
+        const id = (payload.new as any)?.id;
+        if (!id) return;
+        supabase.from("companies").select(LIST_COLUMNS).eq("id", id).single().then(({ data }) => {
+          if (!data) return;
+          const row = data as unknown as Company & { archived_folder_id?: string | null };
+          if (!row.archived_folder_id) upsertCompany(row);
+        });
       })
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: "companies" }, (payload) => {
-        const row = payload.new as Company & { archived_folder_id?: string | null };
-        if (row.archived_folder_id) {
-          removeCompanies([row.id]);
-          return;
-        }
-        upsertCompany(row);
+        // REPLICA IDENTITY FULL means payload includes research_raw — refetch lightweight columns only.
+        const id = (payload.new as any)?.id ?? (payload.old as any)?.id;
+        if (!id) return;
+        supabase.from("companies").select(LIST_COLUMNS).eq("id", id).single().then(({ data }) => {
+          if (!data) return;
+          const row = data as unknown as Company & { archived_folder_id?: string | null };
+          if (row.archived_folder_id) removeCompanies([row.id]);
+          else upsertCompany(row);
+        });
       })
       .on("postgres_changes", { event: "DELETE", schema: "public", table: "companies" }, (payload) => {
         const oldRow = payload.old as { id?: string };
@@ -135,11 +148,11 @@ export async function updateStatus(id: string, status: Status) {
     .select()
     .single();
   if (!result.error) {
-    const { data: u } = await supabase.auth.getUser();
-    if (u.user) {
+    const { data: s } = await supabase.auth.getSession();
+    if (s.session?.user) {
       await supabase.from("call_logs").insert({
         company_id: id,
-        user_id: u.user.id,
+        user_id: s.session.user.id,
         outcome: "status_change",
         note: `Status changed to ${STATUS_META[status].label}`,
       });
