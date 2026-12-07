@@ -1,8 +1,9 @@
 import { useNavigate } from "@tanstack/react-router";
-import { LayoutGrid, Users, Columns3, Phone, Settings, CalendarDays, ArchiveIcon, Headphones, Mail, ClipboardList, History } from "lucide-react";
+import { LayoutGrid, Users, Columns3, Phone, Settings, CalendarDays, ArchiveIcon, Headphones, Mail, ClipboardList, History, FolderOpen } from "lucide-react";
 import { useEffect, useMemo } from "react";
 import { useAuth } from "@/lib/auth";
 import { useUserRole } from "@/lib/roles";
+import { useDocumentNotifications } from "@/lib/useDocumentNotifications";
 import { useI18n } from "@/lib/i18n";
 import { SoftphoneProvider } from "@/components/softphone/SoftphoneProvider";
 import { SoftphonePanel } from "@/components/softphone/SoftphonePanel";
@@ -15,6 +16,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
   const { isAdmin, isTeamLead, loading: roleLoading } = useUserRole();
   const navigate = useNavigate();
+  const { pendingCount } = useDocumentNotifications();
 
   const nav = useMemo<readonly ShellNavItem[]>(
     () => [
@@ -26,10 +28,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       { to: "/calls", label: t("nav.call_history"), icon: History, section: "Outreach" },
       { to: "/emails", label: t("nav.emails"), icon: Mail, section: "Outreach" },
       { to: "/archives", label: t("nav.archives"), icon: ArchiveIcon, section: "Other" },
+      { to: "/documents", label: "Documents", icon: FolderOpen, section: "Other", badge: pendingCount || undefined },
       ...(isTeamLead ? [{ to: "/valuations", label: t("nav.valuations"), icon: ClipboardList, section: "Other" } as const] : []),
       { to: "/settings", label: t("nav.settings"), icon: Settings, bottomPin: true },
     ],
-    [t, isTeamLead],
+    [t, isTeamLead, pendingCount],
   );
 
 

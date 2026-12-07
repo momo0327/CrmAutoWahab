@@ -18,6 +18,7 @@ import { Route as AppValuationsRouteImport } from './routes/_app.valuations'
 import { Route as AppSettingsRouteImport } from './routes/_app.settings'
 import { Route as AppKanbanRouteImport } from './routes/_app.kanban'
 import { Route as AppEmailsRouteImport } from './routes/_app.emails'
+import { Route as AppDocumentsRouteImport } from './routes/_app.documents'
 import { Route as AppCompaniesRouteImport } from './routes/_app.companies'
 import { Route as AppCallsRouteImport } from './routes/_app.calls'
 import { Route as AppCallModeRouteImport } from './routes/_app.call-mode'
@@ -32,6 +33,7 @@ import { Route as AdminAdminSettingsRouteImport } from './routes/_admin.admin.se
 import { Route as AdminAdminInviteRouteImport } from './routes/_admin.admin.invite'
 import { Route as AdminAdminEmployeesRouteImport } from './routes/_admin.admin.employees'
 import { Route as AdminAdminEmailsRouteImport } from './routes/_admin.admin.emails'
+import { Route as AdminAdminDocumentsRouteImport } from './routes/_admin.admin.documents'
 import { Route as AdminAdminEmployeeIdRouteImport } from './routes/_admin.admin.$employeeId'
 
 const LoginRoute = LoginRouteImport.update({
@@ -75,6 +77,11 @@ const AppKanbanRoute = AppKanbanRouteImport.update({
 const AppEmailsRoute = AppEmailsRouteImport.update({
   id: '/emails',
   path: '/emails',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppDocumentsRoute = AppDocumentsRouteImport.update({
+  id: '/documents',
+  path: '/documents',
   getParentRoute: () => AppRoute,
 } as any)
 const AppCompaniesRoute = AppCompaniesRouteImport.update({
@@ -147,6 +154,11 @@ const AdminAdminEmailsRoute = AdminAdminEmailsRouteImport.update({
   path: '/emails',
   getParentRoute: () => AdminAdminRoute,
 } as any)
+const AdminAdminDocumentsRoute = AdminAdminDocumentsRouteImport.update({
+  id: '/documents',
+  path: '/documents',
+  getParentRoute: () => AdminAdminRoute,
+} as any)
 const AdminAdminEmployeeIdRoute = AdminAdminEmployeeIdRouteImport.update({
   id: '/$employeeId',
   path: '/$employeeId',
@@ -163,11 +175,13 @@ export interface FileRoutesByFullPath {
   '/call-mode': typeof AppCallModeRoute
   '/calls': typeof AppCallsRoute
   '/companies': typeof AppCompaniesRoute
+  '/documents': typeof AppDocumentsRoute
   '/emails': typeof AppEmailsRoute
   '/kanban': typeof AppKanbanRoute
   '/settings': typeof AppSettingsRoute
   '/valuations': typeof AppValuationsRoute
   '/admin/$employeeId': typeof AdminAdminEmployeeIdRoute
+  '/admin/documents': typeof AdminAdminDocumentsRoute
   '/admin/emails': typeof AdminAdminEmailsRoute
   '/admin/employees': typeof AdminAdminEmployeesRoute
   '/admin/invite': typeof AdminAdminInviteRoute
@@ -186,11 +200,13 @@ export interface FileRoutesByTo {
   '/call-mode': typeof AppCallModeRoute
   '/calls': typeof AppCallsRoute
   '/companies': typeof AppCompaniesRoute
+  '/documents': typeof AppDocumentsRoute
   '/emails': typeof AppEmailsRoute
   '/kanban': typeof AppKanbanRoute
   '/settings': typeof AppSettingsRoute
   '/valuations': typeof AppValuationsRoute
   '/admin/$employeeId': typeof AdminAdminEmployeeIdRoute
+  '/admin/documents': typeof AdminAdminDocumentsRoute
   '/admin/emails': typeof AdminAdminEmailsRoute
   '/admin/employees': typeof AdminAdminEmployeesRoute
   '/admin/invite': typeof AdminAdminInviteRoute
@@ -212,12 +228,14 @@ export interface FileRoutesById {
   '/_app/call-mode': typeof AppCallModeRoute
   '/_app/calls': typeof AppCallsRoute
   '/_app/companies': typeof AppCompaniesRoute
+  '/_app/documents': typeof AppDocumentsRoute
   '/_app/emails': typeof AppEmailsRoute
   '/_app/kanban': typeof AppKanbanRoute
   '/_app/settings': typeof AppSettingsRoute
   '/_app/valuations': typeof AppValuationsRoute
   '/_app/': typeof AppIndexRoute
   '/_admin/admin/$employeeId': typeof AdminAdminEmployeeIdRoute
+  '/_admin/admin/documents': typeof AdminAdminDocumentsRoute
   '/_admin/admin/emails': typeof AdminAdminEmailsRoute
   '/_admin/admin/employees': typeof AdminAdminEmployeesRoute
   '/_admin/admin/invite': typeof AdminAdminInviteRoute
@@ -239,11 +257,13 @@ export interface FileRouteTypes {
     | '/call-mode'
     | '/calls'
     | '/companies'
+    | '/documents'
     | '/emails'
     | '/kanban'
     | '/settings'
     | '/valuations'
     | '/admin/$employeeId'
+    | '/admin/documents'
     | '/admin/emails'
     | '/admin/employees'
     | '/admin/invite'
@@ -262,11 +282,13 @@ export interface FileRouteTypes {
     | '/call-mode'
     | '/calls'
     | '/companies'
+    | '/documents'
     | '/emails'
     | '/kanban'
     | '/settings'
     | '/valuations'
     | '/admin/$employeeId'
+    | '/admin/documents'
     | '/admin/emails'
     | '/admin/employees'
     | '/admin/invite'
@@ -287,12 +309,14 @@ export interface FileRouteTypes {
     | '/_app/call-mode'
     | '/_app/calls'
     | '/_app/companies'
+    | '/_app/documents'
     | '/_app/emails'
     | '/_app/kanban'
     | '/_app/settings'
     | '/_app/valuations'
     | '/_app/'
     | '/_admin/admin/$employeeId'
+    | '/_admin/admin/documents'
     | '/_admin/admin/emails'
     | '/_admin/admin/employees'
     | '/_admin/admin/invite'
@@ -375,6 +399,13 @@ declare module '@tanstack/react-router' {
       path: '/emails'
       fullPath: '/emails'
       preLoaderRoute: typeof AppEmailsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/documents': {
+      id: '/_app/documents'
+      path: '/documents'
+      fullPath: '/documents'
+      preLoaderRoute: typeof AppDocumentsRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/companies': {
@@ -475,6 +506,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminAdminEmailsRouteImport
       parentRoute: typeof AdminAdminRoute
     }
+    '/_admin/admin/documents': {
+      id: '/_admin/admin/documents'
+      path: '/documents'
+      fullPath: '/admin/documents'
+      preLoaderRoute: typeof AdminAdminDocumentsRouteImport
+      parentRoute: typeof AdminAdminRoute
+    }
     '/_admin/admin/$employeeId': {
       id: '/_admin/admin/$employeeId'
       path: '/$employeeId'
@@ -487,6 +525,7 @@ declare module '@tanstack/react-router' {
 
 interface AdminAdminRouteChildren {
   AdminAdminEmployeeIdRoute: typeof AdminAdminEmployeeIdRoute
+  AdminAdminDocumentsRoute: typeof AdminAdminDocumentsRoute
   AdminAdminEmailsRoute: typeof AdminAdminEmailsRoute
   AdminAdminEmployeesRoute: typeof AdminAdminEmployeesRoute
   AdminAdminInviteRoute: typeof AdminAdminInviteRoute
@@ -497,6 +536,7 @@ interface AdminAdminRouteChildren {
 
 const AdminAdminRouteChildren: AdminAdminRouteChildren = {
   AdminAdminEmployeeIdRoute: AdminAdminEmployeeIdRoute,
+  AdminAdminDocumentsRoute: AdminAdminDocumentsRoute,
   AdminAdminEmailsRoute: AdminAdminEmailsRoute,
   AdminAdminEmployeesRoute: AdminAdminEmployeesRoute,
   AdminAdminInviteRoute: AdminAdminInviteRoute,
@@ -525,6 +565,7 @@ interface AppRouteChildren {
   AppCallModeRoute: typeof AppCallModeRoute
   AppCallsRoute: typeof AppCallsRoute
   AppCompaniesRoute: typeof AppCompaniesRoute
+  AppDocumentsRoute: typeof AppDocumentsRoute
   AppEmailsRoute: typeof AppEmailsRoute
   AppKanbanRoute: typeof AppKanbanRoute
   AppSettingsRoute: typeof AppSettingsRoute
@@ -538,6 +579,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppCallModeRoute: AppCallModeRoute,
   AppCallsRoute: AppCallsRoute,
   AppCompaniesRoute: AppCompaniesRoute,
+  AppDocumentsRoute: AppDocumentsRoute,
   AppEmailsRoute: AppEmailsRoute,
   AppKanbanRoute: AppKanbanRoute,
   AppSettingsRoute: AppSettingsRoute,

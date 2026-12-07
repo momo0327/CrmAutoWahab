@@ -24,6 +24,7 @@ export type ShellNavItem = {
   exact?: boolean;
   section?: string;
   bottomPin?: boolean;
+  badge?: number;
 };
 
 export function Shell({
@@ -146,12 +147,22 @@ export function Shell({
                       : "text-white/50 hover:text-white/80 hover:bg-white/5",
                   )}
                 >
-                  <Icon
-                    className={cn("shrink-0", collapsed ? "size-5" : "size-4")}
-                    strokeWidth={1.75}
-                    style={{ color: "white" }}
-                  />
-                  {!collapsed && <span className="truncate">{n.label}</span>}
+                  <span className="relative shrink-0">
+                    <Icon
+                      className={cn(collapsed ? "size-5" : "size-4")}
+                      strokeWidth={1.75}
+                      style={{ color: "white" }}
+                    />
+                    {!!n.badge && collapsed && (
+                      <span className="absolute -top-1 -right-1 size-2 rounded-full bg-amber-500" />
+                    )}
+                  </span>
+                  {!collapsed && <span className="truncate flex-1">{n.label}</span>}
+                  {!collapsed && !!n.badge && (
+                    <span className="ml-auto shrink-0 rounded-full bg-amber-500 text-white text-[10px] font-semibold px-1.5 py-0.5 leading-none">
+                      {n.badge}
+                    </span>
+                  )}
                 </Link>
               );
             });
