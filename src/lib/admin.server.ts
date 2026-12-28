@@ -2,6 +2,7 @@
 import { getRequestHost, getRequestHeader } from "@tanstack/react-start/server";
 import { createClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { Constants } from "@/integrations/supabase/types";
 
 export async function deleteEmployee(adminUserId: string, employeeId: string, password: string) {
   if (adminUserId === employeeId) {
@@ -123,52 +124,106 @@ export async function fetchOverviewData(userIds: string[]) {
 }
 
 export async function fetchEmployeeDetail(employeeId: string) {
-  const [{ data: user }, { data: profile }, { data: calls }, { data: customStatuses }] = await Promise.all([
+  const [user, profile, calls, customStatuses] = await Promise.all([
     supabaseAdmin.auth.admin.getUserById(employeeId),
-    supabaseAdmin.from("profiles").select("*").eq("user_id", employeeId).maybeSingle(),
+    supabaseAdmin
+      .from("profiles")
+      .select("display_name, phone_number")
+      .eq("user_id", employeeId)
+      .maybeSingle(),
     supabaseAdmin
       .from("call_logs")
-      .select("id, company_id, to_number, direction, duration, status, note, outcome, created_at")
+      .select("id, company_id, direction, duration, status, note, outcome, created_at, companies(name)")
       .eq("user_id", employeeId)
       .order("created_at", { ascending: false })
       .limit(500),
     supabaseAdmin
       .from("custom_statuses")
-      .select("*")
+      .select("id, label, color")
       .eq("user_id", employeeId)
       .order("created_at", { ascending: true }),
   ]);
+  const error = user.error ?? profile.error ?? calls.error ?? customStatuses.error;
+  if (error) throw new Error(error.message);
 
-  const companies = await fetchAll<any>(() =>
-    supabaseAdmin
-      .from("companies")
-      .select("*")
-      .eq("user_id", employeeId)
-      .order("last_contact", { ascending: false, nullsFirst: false }),
-  );
-
-  // Build company name map for enriching call logs
-  const companyNameMap = new Map<string, string>();
-  for (const c of companies) companyNameMap.set(c.id, c.name);
-
-  // Also look up company names for any call_log company_ids not in this employee's companies
-  const callRows = calls ?? [];
-  const missingIds = Array.from(new Set(callRows.map((c: any) => c.company_id).filter((id: any) => id && !companyNameMap.has(id))));
-  if (missingIds.length > 0) {
-    const { data: extra } = await supabaseAdmin.from("companies").select("id,name").in("id", missingIds);
-    for (const c of (extra ?? [])) companyNameMap.set(c.id, c.name);
-  }
+  const custom = customStatuses.data ?? [];
+  const countActive = async (filter: CompanyFilter) => {
+    const { count, error } = await applyCompanyFilter(
+      supabaseAdmin
+        .from("companies")
+        .select("id", { count: "exact", head: true })
+        .eq("user_id", employeeId)
+        .is("archived_folder_id", null),
+      filter,
+    );
+    if (error) throw new Error(error.message || "Could not count companies");
+    return [filter, count ?? 0] as const;
+  };
+  const filters: CompanyFilter[] = [
+    "all",
+    ...Constants.public.Enums.company_status,
+    ...custom.map((c) => `custom:${c.id}` as const),
+  ];
 
   return {
     employee: {
       id: employeeId,
-      email: user?.user?.email ?? null,
-      displayName: profile?.display_name ?? null,
-      phoneNumber: profile?.phone_number ?? null,
+      email: user.data.user?.email ?? null,
+      displayName: profile.data?.display_name ?? null,
+      phoneNumber: profile.data?.phone_number ?? null,
     },
-    companies,
-    calls: callRows.map((c: any) => ({ ...c, companyName: c.company_id ? (companyNameMap.get(c.company_id) ?? null) : null })),
-    customStatuses: customStatuses ?? [],
+    activeCounts: Object.fromEntries(await Promise.all(filters.map(countActive))) as Record<string, number>,
+    calls: (calls.data ?? []).map(({ companies, ...c }: any) => ({
+      ...c,
+      companyName: companies?.name ?? null,
+    })),
+    customStatuses: custom,
+  };
+}
+
+type CompanyStatus = (typeof Constants.public.Enums.company_status)[number];
+export type CompanyFilter = "all" | CompanyStatus | `custom:${string}`;
+
+function applyCompanyFilter(query: any, filter: CompanyFilter) {
+  if (filter === "all") return query;
+  if (filter.startsWith("custom:")) return query.eq("custom_status_id", filter.slice(7));
+  return query.eq("status", filter).is("custom_status_id", null);
+}
+
+const COMPANY_PAGE_SIZE = 50;
+
+/** One page of an employee's companies: active ones first, then archived. */
+export async function fetchEmployeeCompanies(input: {
+  employeeId: string;
+  offset: number;
+  filter: CompanyFilter;
+  search: string;
+}) {
+  let query = applyCompanyFilter(
+    supabaseAdmin
+      .from("companies")
+      .select(
+        "id,name,status,custom_status_id,phones,email,address,org_number,website,contact_person,notes,last_contact,created_at,updated_at,user_id,status_changed_at,archived_folder_id",
+      )
+      .eq("user_id", input.employeeId),
+    input.filter,
+  );
+  if (input.search) {
+    // Escape LIKE wildcards first, then the quoted PostgREST value.
+    const like = input.search.replace(/[\\%_]/g, "\\$&");
+    const value = `"%${like.replace(/[\\"]/g, "\\$&")}%"`;
+    query = query.or(`name.ilike.${value},org_number.ilike.${value},contact_person.ilike.${value}`);
+  }
+  const { data, error } = await query
+    .order("archived_folder_id", { ascending: true, nullsFirst: true })
+    .order("last_contact", { ascending: false, nullsFirst: false })
+    .order("id")
+    .range(input.offset, input.offset + COMPANY_PAGE_SIZE);
+  if (error) throw new Error(error.message);
+  const rows = (data ?? []) as any[];
+  return {
+    companies: rows.slice(0, COMPANY_PAGE_SIZE),
+    nextOffset: rows.length > COMPANY_PAGE_SIZE ? input.offset + COMPANY_PAGE_SIZE : null,
   };
 }
 

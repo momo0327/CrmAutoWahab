@@ -1,3 +1,4 @@
+import { ValuationCardsSkeleton } from "@/components/PageSkeletons";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
@@ -270,9 +271,7 @@ function AdminValuationsPage() {
       </div>
 
       {loading ? (
-        <div className="flex items-center gap-2 text-muted-foreground text-sm py-12 justify-center">
-          <Loader2 className="size-4 animate-spin" /> Laddar…
-        </div>
+        <ValuationCardsSkeleton />
       ) : filtered.length === 0 ? (
         <div className="rounded-xl border bg-card p-12 text-center text-muted-foreground text-sm">
           {valuations.length === 0 ? 'Inga värderingar än. Klicka "Ny värdering" för att börja.' : "Inga värderingar matchar dina filter."}

@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { Constants } from "@/integrations/supabase/types";
 
 const ANSWERED_CALL_STATUSES = new Set(["success", "answered", "completed"]);
 function isCallAnswered(c: { status?: string | null; outcome?: string | null }) {
@@ -159,6 +160,31 @@ export const getEmployeeDetailFn = createServerFn({ method: "GET" })
     const { supabase, userId } = context;
     await assertAdmin(supabase, userId);
     return fetchEmployeeDetail(data.employeeId);
+  });
+
+export const getEmployeeCompaniesFn = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) =>
+    z
+      .object({
+        employeeId: z.string().uuid(),
+        offset: z.number().int().min(0),
+        filter: z.union([
+          z.literal("all"),
+          z.enum(Constants.public.Enums.company_status),
+          z.custom<`custom:${string}`>(
+            (v) => typeof v === "string" && /^custom:[0-9a-f-]{36}$/i.test(v),
+          ),
+        ]),
+        search: z.string().trim().max(100),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data, context }) => {
+    const { assertAdmin, fetchEmployeeCompanies } = await import("./admin.server");
+    const { supabase, userId } = context;
+    await assertAdmin(supabase, userId);
+    return fetchEmployeeCompanies(data);
   });
 
 export const inviteEmployeeFn = createServerFn({ method: "POST" })

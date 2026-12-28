@@ -9,7 +9,7 @@ import { toast } from "sonner";
 import * as XLSX from "xlsx";
 import { useCompanies, type Company } from "@/lib/companies";
 import { getSentEmailsFn, getEmailTemplatesFn, saveEmailTemplateFn, deleteEmailTemplateFn } from "@/lib/email.functions";
-import { EmailsSkeleton } from "@/components/PageSkeletons";
+import { EmailsSkeleton, ListSkeleton, TableRowsSkeleton } from "@/components/PageSkeletons";
 
 export const Route = createFileRoute("/_app/emails")({ component: EmailsPage });
 
@@ -33,14 +33,14 @@ function EmailsPage() {
   const { companies, loading: companiesLoading, upsertCompany } = useCompanies();
   const [tab, setTab] = useState<"emails" | "sent">("emails");
   const [sentLogs, setSentLogs] = useState<SentLog[]>([]);
-  const [sentLoading, setSentLoading] = useState(false);
+  const [sentLoading, setSentLoading] = useState(true);
   const [expandedLog, setExpandedLog] = useState<string | null>(null);
   const [sentQ, setSentQ] = useState("");
   const getSentEmails = useServerFn(getSentEmailsFn);
 
   type Template = { id: string; name: string; subject: string; body: string; is_shared: boolean };
   const [templates, setTemplates] = useState<Template[]>([]);
-  const [templatesLoading, setTemplatesLoading] = useState(false);
+  const [templatesLoading, setTemplatesLoading] = useState(true);
   const [editingTemplate, setEditingTemplate] = useState<Partial<Template> | null>(null);
   const [savingTemplate, setSavingTemplate] = useState(false);
   const getTemplates = useServerFn(getEmailTemplatesFn);
@@ -316,7 +316,7 @@ function EmailsPage() {
             )}
 
             {templatesLoading ? (
-              <div className="text-sm text-muted-foreground">Laddar mallar…</div>
+              <ListSkeleton rows={3} />
             ) : templates.length === 0 ? (
               <div className="text-sm text-muted-foreground italic">Inga mallar ännu.</div>
             ) : (
@@ -374,14 +374,7 @@ function EmailsPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y">
-                    {Array.from({ length: 5 }).map((_, i) => (
-                      <tr key={i}>
-                        <td className="px-4 py-4"><div className="h-3.5 rounded bg-muted animate-pulse w-36" /></td>
-                        <td className="px-4 py-4"><div className="h-3.5 rounded bg-muted animate-pulse w-48" /></td>
-                        <td className="px-4 py-4"><div className="h-3.5 rounded bg-muted animate-pulse w-32" /></td>
-                        <td className="px-4 py-4"><div className="h-3.5 rounded bg-muted animate-pulse w-24" /></td>
-                      </tr>
-                    ))}
+                    <TableRowsSkeleton columns={4} rows={5} />
                   </tbody>
                 </table>
               </div>

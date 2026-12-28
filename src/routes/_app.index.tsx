@@ -24,6 +24,8 @@ function Dashboard() {
   const { user } = useAuth();
   const [firstName, setFirstName] = useState<string | null>(null);
   const [calls, setCalls] = useState<CallLog[]>([]);
+  const [callsLoading, setCallsLoading] = useState(true);
+  const [schedulesLoading, setSchedulesLoading] = useState(true);
   const [callsTodayCount, setCallsTodayCount] = useState(0);
   const [schedules, setSchedules] = useState<ScheduledCall[]>([]);
 
@@ -35,7 +37,7 @@ function Dashboard() {
   }, [user?.id]);
 
   useEffect(() => {
-    listSchedules().then(setSchedules).catch(() => {});
+    listSchedules().then(setSchedules).catch(() => {}).finally(() => setSchedulesLoading(false));
     const ch = (supabase as any)
       .channel("dash-schedules")
       .on(
@@ -59,7 +61,7 @@ function Dashboard() {
       setCalls((recent ?? []) as CallLog[]);
       setCallsTodayCount(count ?? 0);
     }
-    fetchCalls();
+    fetchCalls().finally(() => setCallsLoading(false));
 
     const channel = supabase
       .channel("dash-calls")
@@ -95,7 +97,7 @@ function Dashboard() {
     ];
   }, [companies, callsTodayCount]);
 
-  if (loading) return <DashboardSkeleton />;
+  if (loading || callsLoading || schedulesLoading) return <DashboardSkeleton />;
 
 
   return (

@@ -1,13 +1,13 @@
 import { createFileRoute, Outlet, useLocation } from "@tanstack/react-router";
 import { Suspense } from "react";
 import { AdminShell } from "@/components/AdminShell";
-import { DashboardSkeleton } from "@/components/PageSkeletons";
+import { RouteSkeleton } from "@/components/PageSkeletons";
 
 function AdminLayout() {
   const loc = useLocation();
   return (
     <AdminShell>
-      <Suspense fallback={<DashboardSkeleton />}>
+      <Suspense fallback={<RouteSkeleton pathname={loc.pathname} />}>
         <div key={loc.pathname} className="contents">
           <Outlet />
         </div>

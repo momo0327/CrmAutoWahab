@@ -2,6 +2,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import { Skeleton } from "@/components/ui/skeleton";
 import logo from "@/assets/logo.png";
 
 export const Route = createFileRoute("/accept-invite")({ component: AcceptInvitePage });
@@ -187,7 +188,15 @@ function AcceptInvitePage() {
   return (
     <div className="min-h-screen flex items-center justify-center bg-gray-100 p-8">
       {checking ? (
-        <div className="text-muted-foreground text-sm">Loading…</div>
+        <div role="status" aria-label="Loading" className="w-full max-w-md flex flex-col items-center gap-6">
+          <Skeleton className="h-16 w-64" />
+          <div className="w-full space-y-4 bg-white rounded-xl border border-gray-200 p-10 shadow-sm">
+            <Skeleton className="h-7 w-2/3 mx-auto" />
+            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-10 w-full" />
+          </div>
+        </div>
       ) : !hasSession ? (
         <div className="w-full max-w-md flex flex-col items-center gap-6">
           <img src={logo} alt="Auto Wahab Export" className="h-16 w-auto object-contain" />

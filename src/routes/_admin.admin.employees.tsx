@@ -1,3 +1,4 @@
+import { ListSkeleton } from "@/components/PageSkeletons";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery } from "@tanstack/react-query";
@@ -40,7 +41,7 @@ function AdminEmployees() {
       </header>
 
       {isLoading ? (
-        <div className="text-muted-foreground text-sm">Loading employees…</div>
+        <ListSkeleton rows={6} />
       ) : (
         <div className="grid gap-3">
           {data?.employees

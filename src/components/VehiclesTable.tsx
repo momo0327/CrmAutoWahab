@@ -13,7 +13,8 @@ export type Vehicle = {
 
 type SortKey = keyof Vehicle;
 
-export function VehiclesTable({ vehicles }: { vehicles: Vehicle[] }) {
+/** With `fill`, the table takes the height of its container and scrolls inside it. */
+export function VehiclesTable({ vehicles, fill }: { vehicles: Vehicle[]; fill?: boolean }) {
   const [q, setQ] = useState("");
   const [typeFilter, setTypeFilter] = useState<string>("lastbil");
   const [brandFilter, setBrandFilter] = useState<string>("");
@@ -92,7 +93,7 @@ export function VehiclesTable({ vehicles }: { vehicles: Vehicle[] }) {
   ];
 
   return (
-    <div className="space-y-2">
+    <div className={fill ? "flex flex-col gap-2 lg:h-full" : "space-y-2"}>
       <div className="flex flex-wrap gap-2 items-center">
         <div className="relative flex-1 min-w-[180px]">
           <Search className="absolute left-2 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
@@ -122,10 +123,10 @@ export function VehiclesTable({ vehicles }: { vehicles: Vehicle[] }) {
       <div className="text-xs text-muted-foreground">
         {filtered.length} of {vehicles.length} vehicles
       </div>
-      <div className="rounded-md border overflow-hidden">
-        <div className="max-h-80 overflow-auto">
+      <div className={`rounded-md border overflow-hidden ${fill ? "min-h-24 flex flex-col" : ""}`}>
+        <div className={fill ? "min-h-0 max-lg:max-h-80 overflow-auto" : "max-h-80 overflow-auto"}>
           <table className="w-full text-xs">
-            <thead className="bg-muted/60 text-muted-foreground sticky top-0">
+            <thead className="bg-muted text-muted-foreground sticky top-0">
               <tr>
                 {cols.map((c) => (
                   <th key={c.key} className="text-left px-2 py-2 font-medium">

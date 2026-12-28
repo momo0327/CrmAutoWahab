@@ -4,6 +4,7 @@ import { useEffect, useMemo } from "react";
 import { useAuth } from "@/lib/auth";
 import { useUserRole } from "@/lib/roles";
 import { useI18n } from "@/lib/i18n";
+import { ShellSkeleton } from "@/components/PageSkeletons";
 import { Shell, type ShellNavItem } from "@/components/Shell";
 import { CustomStatusesProvider } from "@/lib/custom-statuses";
 
@@ -16,12 +17,12 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const nav = useMemo<readonly ShellNavItem[]>(
     () => [
       { to: "/admin", label: t("nav.dashboard"), icon: LayoutGrid, exact: true },
-      { to: "/admin/employees", label: t("nav.employees"), icon: Users },
-      { to: "/admin/invite", label: t("nav.invite_employee"), icon: UserPlus },
-      { to: "/admin/emails", label: t("nav.emails"), icon: Mail },
-      { to: "/admin/valuations", label: t("nav.valuations"), icon: ClipboardList },
-      { to: "/admin/documents", label: "Documents", icon: FolderOpen },
-      { to: "/admin/settings", label: t("nav.settings"), icon: Settings },
+      { to: "/admin/employees", label: t("nav.employees"), icon: Users, section: "Team" },
+      { to: "/admin/invite", label: t("nav.invite_employee"), icon: UserPlus, section: "Team" },
+      { to: "/admin/emails", label: t("nav.emails"), icon: Mail, section: "Outreach" },
+      { to: "/admin/documents", label: "Documents", icon: FolderOpen, section: "Other" },
+      { to: "/admin/valuations", label: t("nav.valuations"), icon: ClipboardList, section: "Other" },
+      { to: "/admin/settings", label: t("nav.settings"), icon: Settings, bottomPin: true },
     ],
     [t],
   );
@@ -41,11 +42,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   }, [roleLoading, user, isAdmin, navigate]);
 
   if (loading || roleLoading || !user || !isAdmin) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-background">
-        <div className="text-muted-foreground">{t("shell.loading")}</div>
-      </div>
-    );
+    return <ShellSkeleton />;
   }
 
   return (

@@ -7,6 +7,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { researchCompanyFn } from "@/lib/research.functions";
 import { STATUS_META, STATUS_ORDER, type Company, type CallLog, type Status } from "@/lib/companies";
 import { useCustomStatuses, STATUS_COLORS, type CustomStatus } from "@/lib/custom-statuses";
+import { Skeleton } from "@/components/ui/skeleton";
 import { PhoneButtons } from "./PhoneButtons";
 import { VehiclesTable, type Vehicle } from "./VehiclesTable";
 import { Calendar } from "@/components/ui/calendar";
@@ -24,6 +25,10 @@ import { SoftphoneContext } from "@/components/softphone/SoftphoneProvider";
 export function CompanyDrawer({ company: initial, onClose, onCompanyChange, onCompanyDeleted, readOnly = false }: { company: Company; onClose: () => void; onCompanyChange?: (company: Company) => void; onCompanyDeleted?: (id: string) => void; readOnly?: boolean }) {
   const [company, setCompany] = useState<Company>(initial);
   const [calls, setCalls] = useState<CallLog[]>([]);
+  const [detailsLoading, setDetailsLoading] = useState(true);
+  const [callsLoading, setCallsLoading] = useState(true);
+  const [emailsLoading, setEmailsLoading] = useState(true);
+  const [schedulesLoading, setSchedulesLoading] = useState(true);
   const [note, setNote] = useState("");
   const [notes, setNotes] = useState(initial.notes ?? "");
   const [researching, setResearching] = useState(false);
@@ -60,33 +65,47 @@ export function CompanyDrawer({ company: initial, onClose, onCompanyChange, onCo
     setNotes(initial.notes ?? "");
     setContactPerson(initial.contact_person ?? "");
     // Fetch full row (including research_raw) since the list query omits it.
+    setDetailsLoading(true);
     supabase.from("companies").select("*").eq("id", initial.id).single().then(({ data }) => {
+      setDetailsLoading(false);
       if (data) setCompany(data as Company);
     });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initial.id]);
 
   useEffect(() => {
+    setCallsLoading(true);
     supabase
       .from("call_logs")
       .select("*")
       .eq("company_id", company.id)
       .order("created_at", { ascending: false })
-      .then(({ data }) => setCalls(data ?? []));
+      .then(({ data }) => {
+        setCalls(data ?? []);
+        setCallsLoading(false);
+      });
   }, [company.id]);
 
   function refreshEmailLogs() {
-    getEmailLogs({ data: { companyId: company.id } }).then((r) => setEmailLogs(r.logs));
+    getEmailLogs({ data: { companyId: company.id } })
+      .then((r) => setEmailLogs(r.logs))
+      .catch(() => {})
+      .finally(() => setEmailsLoading(false));
   }
-  useEffect(() => { refreshEmailLogs(); }, [company.id]);
+  useEffect(() => { setEmailLogs([]); setEmailsLoading(true); refreshEmailLogs(); }, [company.id]);
 
   async function refreshSchedules() {
     try {
       const list = await listSchedulesForCompany(company.id);
       setSchedules(list);
-    } catch {}
+    } catch {
+      // Schedules are supplementary; the drawer stays usable without them.
+    } finally {
+      setSchedulesLoading(false);
+    }
   }
   useEffect(() => {
+    setSchedulesLoading(true);
     refreshSchedules();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [company.id]);
@@ -484,7 +503,9 @@ export function CompanyDrawer({ company: initial, onClose, onCompanyChange, onCo
 
           <section className="space-y-2">
             <h4 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">Fleet</h4>
-            <VehiclesTable vehicles={((company.vehicles as unknown) as Vehicle[]) ?? []} />
+            {detailsLoading && !company.vehicles
+              ? <Skeleton className="h-24 w-full" />
+              : <VehiclesTable vehicles={((company.vehicles as unknown) as Vehicle[]) ?? []} />}
           </section>
 
           {sources && sources.length > 0 && (
@@ -707,10 +728,11 @@ export function CompanyDrawer({ company: initial, onClose, onCompanyChange, onCo
               </div>
             )}
             <ul className="space-y-1.5">
-              {schedules.length === 0 && (
+              {schedulesLoading && <li><Skeleton className="h-10 w-full" /></li>}
+              {!schedulesLoading && schedules.length === 0 && (
                 <li className="text-sm text-muted-foreground italic">No calls scheduled.</li>
               )}
-              {schedules.map((s) => {
+              {!schedulesLoading && schedules.map((s) => {
                 const dt = new Date(s.scheduled_at);
                 return (
                   <li key={s.id} className="flex items-center gap-2 text-sm border rounded-md px-3 py-2">
@@ -751,6 +773,7 @@ export function CompanyDrawer({ company: initial, onClose, onCompanyChange, onCo
             </ul>
           </section>
 
+          {emailsLoading && <Skeleton className="h-10 w-full" />}
           {emailLogs.length > 0 && (
             <section className="space-y-2">
               <h4 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">Mejlhistorik</h4>
@@ -800,7 +823,8 @@ export function CompanyDrawer({ company: initial, onClose, onCompanyChange, onCo
               </div>
             )}
             <ul className="space-y-2">
-              {calls.map((c) => {
+              {callsLoading && [0, 1, 2].map((i) => <li key={i}><Skeleton className="h-14 w-full" /></li>)}
+              {!callsLoading && calls.map((c) => {
                 const answered = c.status === "answered" || c.status === "success" || (c.duration ?? 0) > 0;
                 const notAnswered = !answered && ["no-answer", "noanswer", "missed", "failed", "busy"].includes(c.status ?? "");
                 async function setOutcome(next: "answered" | "no-answer") {
@@ -842,7 +866,7 @@ export function CompanyDrawer({ company: initial, onClose, onCompanyChange, onCo
                   </li>
                 );
               })}
-              {calls.length === 0 && <li className="text-sm text-muted-foreground italic">No calls logged.</li>}
+              {!callsLoading && calls.length === 0 && <li className="text-sm text-muted-foreground italic">No calls logged.</li>}
             </ul>
           </section>
 

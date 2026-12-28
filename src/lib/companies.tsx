@@ -39,7 +39,7 @@ const CompaniesContext = createContext<CompaniesContextValue | null>(null);
 // Columns fetched for the list view — excludes research_raw (large scraped JSON).
 // refetchCompany uses select("*") to get the full row when a drawer opens.
 // vehicles excluded here — only needed in drawer (select("*")) and for truck-sort (fetched on demand).
-const LIST_COLUMNS = "id,name,status,custom_status_id,phones,email,email_category_id,fleet_size,address,org_number,website,contact_person,notes,last_contact,created_at,updated_at,user_id,trucks_info,researched_at,status_changed_at,archived_at,archived_folder_id" as const;
+export const LIST_COLUMNS = "id,name,status,custom_status_id,phones,email,email_category_id,fleet_size,address,org_number,website,contact_person,notes,last_contact,created_at,updated_at,user_id,trucks_info,researched_at,status_changed_at,archived_at,archived_folder_id" as const;
 
 export function CompaniesProvider({ children }: { children: ReactNode }) {
   const [companies, setCompanies] = useState<Company[]>([]);

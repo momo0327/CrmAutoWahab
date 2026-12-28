@@ -14,6 +14,7 @@ import { Progress } from "@/components/ui/progress";
 
 import { useCompanies, STATUS_META, STATUS_ORDER, type Company, type Status } from "@/lib/companies";
 import { CompanyStatusBadge } from "@/components/CompanyStatusBadge";
+import { useLoadMoreOnScroll } from "@/lib/useLoadMoreOnScroll";
 import { useCustomStatuses } from "@/lib/custom-statuses";
 import { CompaniesSkeleton } from "@/components/PageSkeletons";
 import { researchCompanyFn, deleteCompaniesFn } from "@/lib/research.functions";
@@ -103,6 +104,9 @@ function CompaniesPage() {
   useEffect(() => { setVisibleCount(100); }, [statusFilter, q, truckSort]);
 
   const visible = useMemo(() => filtered.slice(0, visibleCount), [filtered, visibleCount]);
+  const loadMoreRef = useLoadMoreOnScroll(!loading && visible.length < filtered.length, visible.length, () =>
+    setVisibleCount((n) => n + 100),
+  );
 
   async function researchOne(id: string) {
     setBusyIds((s) => new Set(s).add(id));
@@ -413,21 +417,10 @@ function CompaniesPage() {
                 </td>
               </tr>
             )}
-            {visible.length < filtered.length && (
-              <tr>
-                <td colSpan={6} className="px-4 py-4 text-center">
-                  <button
-                    onClick={() => setVisibleCount((n) => n + 200)}
-                    className="inline-flex items-center gap-2 px-4 py-2 rounded-md border bg-card text-sm hover:bg-muted"
-                  >
-                    Load more ({filtered.length - visible.length} remaining)
-                  </button>
-                </td>
-              </tr>
-            )}
           </tbody>
         </table>
       </div>
+      <div ref={loadMoreRef} />
 
 
       {importOpen && <ImportDialog onClose={() => setImportOpen(false)} onImported={refresh} />}

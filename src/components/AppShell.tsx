@@ -9,6 +9,7 @@ import { SoftphoneProvider } from "@/components/softphone/SoftphoneProvider";
 import { SoftphonePanel } from "@/components/softphone/SoftphonePanel";
 import { CompaniesProvider } from "@/lib/companies";
 import { CustomStatusesProvider } from "@/lib/custom-statuses";
+import { ShellSkeleton } from "@/components/PageSkeletons";
 import { Shell, type ShellNavItem } from "@/components/Shell";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
@@ -29,7 +30,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       { to: "/emails", label: t("nav.emails"), icon: Mail, section: "Outreach" },
       { to: "/archives", label: t("nav.archives"), icon: ArchiveIcon, section: "Other" },
       { to: "/documents", label: "Documents", icon: FolderOpen, section: "Other", badge: pendingCount || undefined },
-      ...(isTeamLead ? [{ to: "/valuations", label: t("nav.valuations"), icon: ClipboardList, section: "Other" } as const] : []),
+      ...(isTeamLead
+        ? [
+            { to: "/valuations", label: t("nav.valuations"), icon: ClipboardList, section: "Other" },
+          ]
+        : []),
       { to: "/settings", label: t("nav.settings"), icon: Settings, bottomPin: true },
     ],
     [t, isTeamLead, pendingCount],
@@ -51,11 +56,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [roleLoading, user, isAdmin, navigate]);
 
   if (loading || roleLoading || !user || isAdmin) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-background">
-        <div className="text-muted-foreground">{t("shell.loading")}</div>
-      </div>
-    );
+    return <ShellSkeleton />;
   }
 
   return (

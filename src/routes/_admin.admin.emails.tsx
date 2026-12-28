@@ -1,3 +1,5 @@
+import { toast } from "sonner";
+import { ListSkeleton } from "@/components/PageSkeletons";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState, useMemo, useEffect, useRef } from "react";
 import { useServerFn } from "@tanstack/react-start";
@@ -19,10 +21,10 @@ function AdminEmailsPage() {
   const selectAllRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    fetchEmails({}).then((data) => {
-      setRows(data as EmailRow[]);
-      setLoading(false);
-    });
+    fetchEmails({})
+      .then((data) => setRows(data as EmailRow[]))
+      .catch((e: Error) => toast.error(e.message))
+      .finally(() => setLoading(false));
   }, []);
 
   const filtered = useMemo(() => {
@@ -120,7 +122,7 @@ function AdminEmailsPage() {
       </div>
 
       {loading ? (
-        <div className="text-sm text-muted-foreground">Loading…</div>
+        <ListSkeleton rows={8} />
       ) : (
         <div className="rounded-lg border bg-card overflow-x-auto">
           <table className="w-full min-w-[640px] text-sm">

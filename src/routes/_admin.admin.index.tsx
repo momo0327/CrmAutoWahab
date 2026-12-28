@@ -3,6 +3,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { AdminDashboardSkeleton } from "@/components/PageSkeletons";
 import { useI18n } from "@/lib/i18n";
 import { getEmployeesOverviewFn } from "@/lib/admin.functions";
 import {
@@ -80,6 +81,8 @@ function AdminDashboard() {
     .sort((a, b) => b.stats.calls - a.stats.calls)
     .slice(0, 6);
 
+  if (isLoading) return <AdminDashboardSkeleton />;
+
   return (
     <div className="p-8 w-full space-y-8">
       <header>
@@ -137,11 +140,6 @@ function AdminDashboard() {
             </div>
           </div>
           <div className="h-72">
-            {isLoading ? (
-              <div className="h-full flex items-center justify-center text-muted-foreground text-sm">
-                {t("shell.loading")}
-              </div>
-            ) : (
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={weekly} margin={{ top: 8, right: 12, left: -16, bottom: 0 }} barGap={4}>
                   <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
@@ -169,7 +167,6 @@ function AdminDashboard() {
                   ))}
                 </BarChart>
               </ResponsiveContainer>
-            )}
           </div>
         </section>
 
@@ -232,7 +229,7 @@ function AdminDashboard() {
               </div>
             </Link>
           ))}
-          {topEmployees.length === 0 && !isLoading && (
+          {topEmployees.length === 0 && (
             <div className="rounded-md border bg-background/40 p-8 text-center text-sm text-muted-foreground">
               No employees yet.
             </div>

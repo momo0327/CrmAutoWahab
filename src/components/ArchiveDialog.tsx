@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Skeleton } from "@/components/ui/skeleton";
 import { supabase } from "@/integrations/supabase/client";
 import { X, Loader2 } from "lucide-react";
 import { toast } from "sonner";
@@ -15,6 +16,7 @@ export function ArchiveDialog({
   onArchived: () => void;
 }) {
   const [folders, setFolders] = useState<Folder[]>([]);
+  const [foldersLoading, setFoldersLoading] = useState(true);
   const [name, setName] = useState("");
   const [existingId, setExistingId] = useState<string>("");
   const [busy, setBusy] = useState(false);
@@ -26,6 +28,7 @@ export function ArchiveDialog({
         .select("id,name")
         .order("created_at", { ascending: false });
       setFolders((data ?? []) as Folder[]);
+      setFoldersLoading(false);
     })();
   }, []);
 
@@ -77,6 +80,7 @@ export function ArchiveDialog({
             Archiving {companyIds.length} {companyIds.length === 1 ? "company" : "companies"}.
           </p>
 
+          {foldersLoading && <Skeleton className="h-9 w-full" />}
           {folders.length > 0 && (
             <div className="space-y-1.5">
               <label className="text-xs font-medium uppercase tracking-wide text-muted-foreground">

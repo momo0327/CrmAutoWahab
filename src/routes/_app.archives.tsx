@@ -1,7 +1,9 @@
+import { CardGridSkeleton, TableRowsSkeleton } from "@/components/PageSkeletons";
+import { Skeleton } from "@/components/ui/skeleton";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { useCompanies, STATUS_META, STATUS_ORDER, type Company, type Status } from "@/lib/companies";
+import { useCompanies, STATUS_META, STATUS_ORDER, type Company, type Status, LIST_COLUMNS } from "@/lib/companies";
 import { useCustomStatuses } from "@/lib/custom-statuses";
 import { CompanyDrawer } from "@/components/CompanyDrawer";
 import { Folder, ArrowLeft, Trash2, ArchiveRestore } from "lucide-react";
@@ -15,6 +17,8 @@ function ArchivesPage() {
   const [folders, setFolders] = useState<ArchiveFolder[]>([]);
   const [open, setOpen] = useState<ArchiveFolder | null>(null);
   const [companies, setCompanies] = useState<Company[]>([]);
+  const [foldersLoading, setFoldersLoading] = useState(true);
+  const [companiesLoading, setCompaniesLoading] = useState(false);
   const [selectedCompany, setSelectedCompany] = useState<Company | null>(null);
   const [statusFilter, setStatusFilter] = useState<Status | `custom:${string}` | "all">("all");
   const { refresh: refreshCompanies } = useCompanies();
@@ -25,6 +29,7 @@ function ArchivesPage() {
       .from("archive_folders")
       .select("*")
       .order("created_at", { ascending: false });
+    setFoldersLoading(false);
     if (error) return toast.error(error.message);
     setFolders((data ?? []) as ArchiveFolder[]);
   }
@@ -35,6 +40,9 @@ function ArchivesPage() {
 
   useEffect(() => {
     if (!open) return;
+    let cancelled = false;
+    setCompanies([]);
+    setCompaniesLoading(true);
     (async () => {
       const PAGE = 1000;
       let all: Company[] = [];
@@ -42,16 +50,23 @@ function ArchivesPage() {
       for (;;) {
         const { data, error } = await supabase
           .from("companies")
-          .select("*")
+          .select(LIST_COLUMNS)
           .eq("archived_folder_id" as any, open.id)
+          .order("id")
           .range(from, from + PAGE - 1);
-        if (error) return toast.error(error.message);
-        all = all.concat((data ?? []) as Company[]);
+        if (cancelled) return;
+        if (error) {
+          setCompaniesLoading(false);
+          return toast.error(error.message);
+        }
+        all = all.concat((data ?? []) as unknown as Company[]);
         if (!data || data.length < PAGE) break;
         from += PAGE;
       }
       setCompanies(all);
+      setCompaniesLoading(false);
     })();
+    return () => { cancelled = true; };
   }, [open]);
 
   const counts = useMemo(() => new Map(folders.map((f) => [f.id, 0])), [folders]);
@@ -121,7 +136,9 @@ function ArchivesPage() {
         <header className="flex items-end justify-between flex-wrap gap-3">
           <div>
             <h1 className="font-display text-3xl tracking-wide uppercase">{open.name}</h1>
-            <p className="text-sm text-muted-foreground mt-1">{companies.length} companies archived</p>
+            {companiesLoading
+              ? <Skeleton className="h-4 w-40 mt-1" />
+              : <p className="text-sm text-muted-foreground mt-1">{companies.length} companies archived</p>}
           </div>
           <div className="flex items-center gap-2">
             <button
@@ -243,7 +260,8 @@ function ArchivesPage() {
                   </tr>
                 );
               })}
-              {filteredCompanies.length === 0 && (
+              {companiesLoading && <TableRowsSkeleton columns={6} />}
+              {!companiesLoading && filteredCompanies.length === 0 && (
                 <tr>
                   <td colSpan={6} className="px-4 py-10 text-center text-muted-foreground text-sm">
                     {companies.length === 0 ? "Folder is empty." : "No companies match this filter."}
@@ -282,7 +300,9 @@ function ArchivesPage() {
         </p>
       </header>
 
-      {folders.length === 0 ? (
+      {foldersLoading ? (
+        <CardGridSkeleton />
+      ) : folders.length === 0 ? (
         <div className="bg-card border rounded-xl p-12 text-center">
           <Folder className="mx-auto size-8 text-muted-foreground mb-2" />
           <p className="text-sm text-muted-foreground">

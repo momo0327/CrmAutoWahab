@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useServerFn } from "@tanstack/react-start";
 import { X, Send, Loader2, ChevronDown, Plus, Pencil, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -27,6 +28,7 @@ export function EmailComposer({ companyId, companyName, contactName, toEmail, on
   const getTemplates = useServerFn(getEmailTemplatesFn);
 
   const [templates, setTemplates] = useState<Template[]>([]);
+  const [templatesLoading, setTemplatesLoading] = useState(true);
   const [selectedTemplate, setSelectedTemplate] = useState<Template | null>(null);
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
@@ -39,7 +41,10 @@ export function EmailComposer({ companyId, companyName, contactName, toEmail, on
   const bodyError = touched.body && !body.trim();
 
   useEffect(() => {
-    getTemplates({}).then((r) => setTemplates(r.templates as unknown as Template[]));
+    getTemplates({})
+      .then((r) => setTemplates(r.templates as unknown as Template[]))
+      .catch(() => {})
+      .finally(() => setTemplatesLoading(false));
   }, []);
 
   useEffect(() => {
@@ -113,7 +118,9 @@ export function EmailComposer({ companyId, companyName, contactName, toEmail, on
             </button>
             {showTemplates && (
               <div className="absolute top-full left-0 mt-1 w-64 bg-background border rounded-lg shadow-lg z-10 py-1 max-h-56 overflow-y-auto">
-                {templates.length === 0 ? (
+                {templatesLoading ? (
+                  <div className="px-3 py-2 space-y-2"><Skeleton className="h-4 w-full" /><Skeleton className="h-4 w-2/3" /></div>
+                ) : templates.length === 0 ? (
                   <div className="px-3 py-2 text-xs text-muted-foreground">Inga mallar ännu</div>
                 ) : (
                   templates.map((t) => (

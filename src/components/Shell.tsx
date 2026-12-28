@@ -1,6 +1,7 @@
 import { Link, useLocation, useNavigate, useRouterState } from "@tanstack/react-router";
-import { ChevronLeft, ChevronRight, type LucideIcon } from "lucide-react";
+import { LogOut, PanelLeftClose, PanelLeftOpen, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { SidebarLogo } from "@/components/SidebarLogo";
 import { signOut } from "@/lib/auth";
 import { supabase } from "@/integrations/supabase/client";
 import { useI18n } from "@/lib/i18n";
@@ -97,28 +98,14 @@ export function Shell({
           collapsed ? "w-[60px]" : "w-56",
         )}
       >
-        {/* User avatar at top */}
-        <div className={cn("flex items-center gap-3 px-3 pt-5 pb-4", collapsed && "justify-center px-2")}>
-          <button
-            onClick={() => setConfirmSignOut(true)}
-            title={t("shell.sign_out")}
-            className="relative shrink-0 group"
-          >
-            <span className="inline-flex items-center justify-center size-8 rounded-full bg-white/10 text-[11px] font-semibold text-white group-hover:bg-white/20 transition-colors">
-              {initials}
-            </span>
-            <span className="absolute bottom-0 right-0 size-2 rounded-full bg-success ring-2 ring-sidebar" />
-          </button>
-          {!collapsed && (
-            <div className="min-w-0 flex-1">
-              <div className="text-[13px] font-medium text-white truncate">{displayName}</div>
-              <div className="text-[11px] text-white/40 truncate">{roleLabel}</div>
-            </div>
-          )}
-        </div>
+        {!collapsed && (
+          <Link to={nav[0].to} title={nav[0].label} className="shrink-0 px-4 pt-5 pb-4">
+            <SidebarLogo />
+          </Link>
+        )}
 
         {/* Nav items */}
-        <nav className="flex-1 px-2 overflow-y-auto flex flex-col gap-0.5">
+        <nav className={cn("flex-1 px-2 overflow-y-auto flex flex-col gap-0.5", collapsed && "pt-5")}>
           {(() => {
             const mainItems = nav.filter((n) => !n.bottomPin);
             const rendered: React.ReactNode[] = [];
@@ -176,19 +163,19 @@ export function Shell({
             onClick={() => setCollapsed((c) => !c)}
             aria-label={collapsed ? t("shell.expand_sidebar") : t("shell.collapse_sidebar")}
             className={cn(
-              "w-full flex items-center gap-2 px-3 py-2 rounded-lg text-white/30 hover:text-white/60 hover:bg-white/5 transition-all text-[13px]",
+              "w-full flex items-center gap-3 px-3 py-2 rounded-lg text-white/50 hover:text-white/80 hover:bg-white/5 transition-all text-[13px]",
               collapsed && "justify-center px-0",
             )}
           >
             {collapsed
-              ? <ChevronRight className="size-4" />
-              : <><ChevronLeft className="size-4" /><span>Collapse</span></>
+              ? <PanelLeftOpen className="size-5" strokeWidth={1.75} />
+              : <><PanelLeftClose className="size-4" strokeWidth={1.75} /><span>Collapse</span></>
             }
           </button>
         </div>
 
         {/* Bottom-pinned items (Settings) */}
-        <div className="px-2 pt-2 border-t border-white/5">
+        <div className="px-2 pt-0.5">
           {nav.filter((n) => n.bottomPin).map((n) => {
             const active = n.exact ? loc.pathname === n.to : loc.pathname === n.to || loc.pathname.startsWith(n.to + "/");
             const Icon = n.icon;
@@ -210,7 +197,30 @@ export function Shell({
           })}
         </div>
 
-        <div className="pb-3" />
+        <div className="mt-2 px-2 pt-2 pb-3 border-t border-white/10">
+          <button
+            onClick={() => setConfirmSignOut(true)}
+            title={t("shell.sign_out")}
+            className={cn(
+              "w-full flex items-center gap-3 py-2 rounded-lg text-left hover:bg-white/5 transition-colors",
+              collapsed ? "justify-center px-0" : "px-2",
+            )}
+          >
+            <span className="relative shrink-0 inline-flex items-center justify-center size-8 rounded-full bg-white/10 text-[11px] font-semibold text-white">
+              {initials}
+              <span className="absolute bottom-0 right-0 size-2 rounded-full bg-success ring-2 ring-sidebar" />
+            </span>
+            {!collapsed && (
+              <>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[13px] font-medium text-white truncate">{displayName}</span>
+                  <span className="block text-[11px] text-white/50 truncate">{roleLabel}</span>
+                </span>
+                <LogOut className="size-4 shrink-0 text-white/50" />
+              </>
+            )}
+          </button>
+        </div>
       </aside>
 
       {/* Drag handle on sidebar edge */}
