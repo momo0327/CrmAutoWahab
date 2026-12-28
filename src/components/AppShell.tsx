@@ -1,5 +1,5 @@
 import { useNavigate } from "@tanstack/react-router";
-import { LayoutGrid, Users, Columns3, Phone, Settings, CalendarDays, ArchiveIcon, Headphones, Mail, ClipboardList, History, FolderOpen } from "lucide-react";
+import { LayoutGrid, Users, Columns3, Settings, CalendarDays, ArchiveIcon, Headphones, Mail, ClipboardList, History, FolderOpen } from "lucide-react";
 import { useEffect, useMemo } from "react";
 import { useAuth } from "@/lib/auth";
 import { useUserRole } from "@/lib/roles";

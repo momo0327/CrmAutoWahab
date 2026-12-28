@@ -1,11 +1,9 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useServerFn } from "@tanstack/react-start";
-import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { useState } from "react";
 import { AdminDashboardSkeleton } from "@/components/PageSkeletons";
 import { useI18n } from "@/lib/i18n";
-import { getEmployeesOverviewFn } from "@/lib/admin.functions";
+import { LoadError } from "@/components/documents/shared";
+import { useAdminOverview } from "@/lib/useAdminOverview";
 import {
   Bar,
   BarChart,
@@ -46,35 +44,17 @@ const DONUT_COLORS = [
 
 function AdminDashboard() {
   const { t } = useI18n();
-  const fetchOverview = useServerFn(getEmployeesOverviewFn);
-  const { data, isLoading, refetch } = useQuery({
-    queryKey: ["admin-employees"],
-    queryFn: () => fetchOverview({}),
-    refetchInterval: 5000,
-    refetchOnWindowFocus: true,
-  });
-
-  useEffect(() => {
-    const channel = supabase
-      .channel("admin-dashboard")
-      .on("postgres_changes", { event: "*", schema: "public", table: "call_logs" }, () => refetch())
-      .on("postgres_changes", { event: "*", schema: "public", table: "companies" }, () => refetch())
-      .subscribe();
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, [refetch]);
+  const { data, isLoading, error, refetch } = useAdminOverview();
 
   const totals = data?.totals ?? { calls: 0, answered: 0, leads: 0 };
   const weekly = data?.weekly ?? [];
-  const weeklyEmployees: string[] = (data as any)?.weeklyEmployees ?? [];
-  const colorIndex: Record<string, number> = (data as any)?.colorIndex ?? {};
+  const weeklyEmployees: string[] = data?.weeklyEmployees ?? [];
+  const colorIndex: Record<string, number> = data?.colorIndex ?? {};
   const colorMap: Record<string, string> = Object.fromEntries(
     Object.entries(colorIndex).map(([name, i]) => [name, DONUT_COLORS[i % DONUT_COLORS.length]])
   );
-  const todayRow = weekly.length > 0 ? weekly[weekly.length - 1] : ({} as Record<string, string | number>);
-  const todayCallsTotal = weeklyEmployees.reduce((s, n) => s + ((todayRow[n] as number) ?? 0), 0);
-  const today = { calls: todayCallsTotal, answered: 0 };
+  // Every employee, not only the six shown in the chart.
+  const callsToday = (data?.todayByEmployee ?? []).reduce((sum, e) => sum + e.calls, 0);
   const [weekDialogOpen, setWeekDialogOpen] = useState(false);
   const topEmployees = (data?.employees ?? [])
     .slice()
@@ -82,6 +62,7 @@ function AdminDashboard() {
     .slice(0, 6);
 
   if (isLoading) return <AdminDashboardSkeleton />;
+  if (error && !data) return <div className="p-8"><LoadError message={error.message} onRetry={() => void refetch()} /></div>;
 
   return (
     <div className="p-8 w-full space-y-8">
@@ -94,7 +75,7 @@ function AdminDashboard() {
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <StatCard
           label={`${t("admin.dash.total_calls")} (today)`}
-          value={today.calls.toLocaleString()}
+          value={callsToday.toLocaleString()}
           icon={Phone}
           iconColor="text-primary"
           iconBorder="border-primary/40"
@@ -171,7 +152,7 @@ function AdminDashboard() {
         </section>
 
         <CallsByEmployee
-          employees={(data as any)?.todayByEmployee ?? []}
+          employees={data?.todayByEmployee ?? []}
           colorMap={colorMap}
         />
       </div>

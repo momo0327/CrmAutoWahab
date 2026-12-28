@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Check, Copy, ExternalLink, Loader2, Mail, Plus, Send } from "lucide-react";
+import { ExternalLink, Loader2, Mail, Plus, Send } from "lucide-react";
 import { toast } from "sonner";
 import { CompanyStatusBadge } from "@/components/CompanyStatusBadge";
 import { EmailComposer } from "@/components/EmailComposer";
@@ -7,12 +7,14 @@ import { PhoneButtons } from "@/components/PhoneButtons";
 import { Skeleton } from "@/components/ui/skeleton";
 import { VehiclesTable, type Vehicle } from "@/components/VehiclesTable";
 import { supabase } from "@/integrations/supabase/client";
-import { STATUS_META, STATUS_ORDER, type Company, type Status } from "@/lib/companies";
+import { STATUS_META, STATUS_ORDER, updateCustomStatus, updateStatus, type Company, type Status } from "@/lib/companies";
+import { useCompanyNotes } from "@/lib/useCompanyNotes";
 import { button, field, primaryButton } from "./styles";
 import { NextCall } from "./NextCall";
-import { NotesField } from "./NotesField";
+import { CopyButton } from "@/components/CopyButton";
+import { NotesField } from "@/components/NotesField";
 
-
+/** One company in call mode. Rendered with the company id as key, so its state starts fresh for each company. */
 export function CompanySheet({
   company: initial,
   customStatuses,
@@ -23,12 +25,11 @@ export function CompanySheet({
   onCompanyChange: (c: Company) => void;
 }) {
   const [company, setCompany] = useState(initial);
-  const [notes, setNotes] = useState(initial.notes ?? "");
   const [detailsLoading, setDetailsLoading] = useState(true);
-  const [savingNotes, setSavingNotes] = useState(false);
+  const { notes, setNotes, save: storeNotes, saving: savingNotes } = useCompanyNotes(company, applyRow);
 
   // Email state
-  const [email, setEmail] = useState((initial as any).email ?? "");
+  const [email, setEmail] = useState(initial.email ?? "");
   const [emailFocused, setEmailFocused] = useState(false);
   const [savingEmail, setSavingEmail] = useState(false);
   const [showEmailComposer, setShowEmailComposer] = useState(false);
@@ -38,104 +39,57 @@ export function CompanySheet({
   const [addingPhone, setAddingPhone] = useState(false);
   const [savingPhone, setSavingPhone] = useState(false);
 
-  // Reset when company changes
+  function applyRow(row: Company) {
+    setCompany(row);
+    onCompanyChange(row);
+  }
+
+  // Fetch the full row (including research_raw), since the list query omits it.
   useEffect(() => {
-    setCompany(initial);
-    setNotes(initial.notes ?? "");
-    setEmail((initial as any).email ?? "");
-    setEmailFocused(false);
-    setShowEmailComposer(false);
-    setNewPhone("");
     let cancelled = false;
-    setDetailsLoading(true);
-    // Fetch full row (including research_raw) since list query omits it.
     supabase.from("companies").select("*").eq("id", initial.id).single().then(({ data }) => {
       if (cancelled) return;
       setDetailsLoading(false);
-      if (data) setCompany(data as Company);
+      if (data) setCompany(data);
     });
     return () => { cancelled = true; };
   }, [initial.id]);
 
+  // Notes written in the call window arrive through the company list.
+  useEffect(() => {
+    setCompany((c) => ({ ...c, notes: initial.notes }));
+  }, [initial.notes]);
+
   async function changeStatus(status: Status) {
-    const { data, error } = await supabase
-      .from("companies")
-      .update({ status, custom_status_id: null, last_contact: new Date().toISOString() })
-      .eq("id", company.id)
-      .select()
-      .single();
+    const { data, error } = await updateStatus(company.id, status);
     if (error) return toast.error(error.message, { position: "bottom-right" });
-    const row = data as Company;
-    setCompany(row);
-    onCompanyChange(row);
+    applyRow(data);
     toast.success(`Status: ${STATUS_META[status].label}`, { position: "bottom-right" });
-    const { data: u } = await supabase.auth.getUser();
-    if (u.user) {
-      await supabase.from("call_logs").insert({
-        company_id: company.id,
-        user_id: u.user.id,
-        outcome: "status_change",
-        note: `Status changed to ${STATUS_META[status].label}`,
-      });
-    }
+  }
+
+  async function changeCustomStatus(custom: { id: string; label: string }) {
+    const { data, error } = await updateCustomStatus(company.id, custom);
+    if (error) return toast.error(error.message, { position: "bottom-right" });
+    applyRow(data);
+    toast.success(`Status: ${custom.label}`, { position: "bottom-right" });
   }
 
   async function saveNotes() {
-    const saved = company.notes ?? "";
-    if (notes === saved) return;
-    setSavingNotes(true);
-    const stamp = new Date().toLocaleString("sv-SE", {
-      year: "numeric", month: "2-digit", day: "2-digit",
-      hour: "2-digit", minute: "2-digit",
-    }).replace("T", " ");
-    // Text added at the end gets a timestamp. Edits to earlier notes are saved as written.
-    const newContent = notes.startsWith(saved) ? notes.slice(saved.length).trim() : "";
-    const stamped = newContent
-      ? (saved ? `${saved}\n\n[${stamp}]\n${newContent}` : `[${stamp}]\n${newContent}`)
-      : notes;
-    const { data, error } = await supabase.from("companies").update({ notes: stamped }).eq("id", company.id).select().single();
-    setSavingNotes(false);
-    if (error) return toast.error(error.message, { position: "bottom-right" });
-    const row = data as Company;
-    setNotes(stamped);
-    setCompany(row);
-    onCompanyChange(row);
-    toast.success("Notes saved", { position: "bottom-right" });
-  }
-
-  async function changeCustomStatus(customStatusId: string, label: string) {
-    const { data, error } = await supabase
-      .from("companies")
-      .update({ custom_status_id: customStatusId, last_contact: new Date().toISOString() })
-      .eq("id", company.id)
-      .select()
-      .single();
-    if (error) return toast.error(error.message, { position: "bottom-right" });
-    const row = data as Company;
-    setCompany(row);
-    onCompanyChange(row);
-    toast.success(`Status: ${label}`, { position: "bottom-right" });
-    const { data: u } = await supabase.auth.getUser();
-    if (u.user) {
-      await supabase.from("call_logs").insert({
-        company_id: company.id,
-        user_id: u.user.id,
-        outcome: "status_change",
-        note: `Status changed to ${label}`,
-      });
+    try {
+      if (await storeNotes()) toast.success("Notes saved", { position: "bottom-right" });
+    } catch (e) {
+      toast.error((e as { message?: string }).message ?? "Could not save the notes", { position: "bottom-right" });
     }
   }
 
   async function saveEmail() {
     setEmailFocused(false);
-    if (email === ((company as any).email ?? "")) return;
+    if (email === (company.email ?? "")) return;
     setSavingEmail(true);
     const { error } = await supabase.from("companies").update({ email: email.trim() || null }).eq("id", company.id);
     setSavingEmail(false);
     if (error) return toast.error(error.message, { position: "bottom-right" });
-    const updated = { ...company, email: email.trim() || null } as any;
-    setCompany(updated);
-    onCompanyChange(updated);
+    applyRow({ ...company, email: email.trim() || null });
     toast.success("Email saved", { position: "bottom-right" });
   }
 
@@ -147,9 +101,7 @@ export function CompanySheet({
     const { data, error } = await supabase.from("companies").update({ phones }).eq("id", company.id).select().single();
     setSavingPhone(false);
     if (error) return toast.error(error.message, { position: "bottom-right" });
-    const row = data as Company;
-    setCompany(row);
-    onCompanyChange(row);
+    applyRow(data);
     setNewPhone("");
     setAddingPhone(false);
     toast.success("Phone number added", { position: "bottom-right" });
@@ -197,7 +149,7 @@ export function CompanySheet({
           {customStatuses.map((cs) => {
             const active = company.custom_status_id === cs.id;
             return (
-              <StatusButton key={cs.id} active={active} onClick={() => changeCustomStatus(cs.id, cs.label)} style={{ color: cs.color, backgroundColor: `${cs.color}22` }}>
+              <StatusButton key={cs.id} active={active} onClick={() => changeCustomStatus(cs)} style={{ color: cs.color, backgroundColor: `${cs.color}22` }}>
                 <span className="size-1.5 shrink-0 rounded-full" style={{ backgroundColor: cs.color }} />
                 {cs.label}
               </StatusButton>
@@ -238,18 +190,21 @@ export function CompanySheet({
                 </>
               ) : (
                 <>
-                  <input
-                    autoFocus={emailFocused}
-                    type="email"
-                    aria-label="Email address"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    onFocus={() => setEmailFocused(true)}
-                    onBlur={saveEmail}
-                    onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
-                    placeholder="Add an email address"
-                    className={`${field} flex-1 min-w-0`}
-                  />
+                  <div className="relative flex-1 min-w-0">
+                    <Mail className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground pointer-events-none" />
+                    <input
+                      autoFocus={emailFocused}
+                      type="email"
+                      aria-label="Email address"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      onFocus={() => setEmailFocused(true)}
+                      onBlur={saveEmail}
+                      onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
+                      placeholder="Add email address…"
+                      className={`${field} w-full pl-9`}
+                    />
+                  </div>
                   {savingEmail && <Loader2 className="size-4 animate-spin text-muted-foreground" />}
                 </>
               )}
@@ -272,7 +227,13 @@ export function CompanySheet({
           className="lg:border-r lg:border-t"
           action={savingNotes && <span className="text-sm text-muted-foreground">Saving…</span>}
         >
-          <NotesField value={notes} onChange={setNotes} onBlur={saveNotes} />
+          <NotesField
+            value={notes}
+            onChange={setNotes}
+            onBlur={saveNotes}
+            placeholder="Write what was said on the call"
+            className="h-full min-h-32"
+          />
         </Section>
 
         <Section title="Next call" className="lg:border-t">
@@ -313,26 +274,5 @@ function StatusButton({ active, className = "", ...props }: React.ComponentProps
       className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[10px] font-medium tracking-[0.12em] uppercase whitespace-nowrap transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${active ? "border-current" : ""} ${className}`}
       {...props}
     />
-  );
-}
-
-function CopyButton({ text }: { text: string }) {
-  const [copied, setCopied] = useState(false);
-  function copy(e: React.MouseEvent) {
-    e.stopPropagation();
-    navigator.clipboard.writeText(text).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    });
-  }
-  return (
-    <button
-      onClick={copy}
-      title="Copy"
-      aria-label={`Copy ${text}`}
-      className="shrink-0 size-7 inline-flex items-center justify-center rounded text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
-    >
-      {copied ? <Check className="size-3.5 text-success" /> : <Copy className="size-3.5" />}
-    </button>
   );
 }

@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
+import { isAnswered, isNotAnswered } from "@/lib/call-status";
 import { useCompanies, type CallLog } from "@/lib/companies";
 import { DashboardSkeleton } from "@/components/PageSkeletons";
 import { supabase } from "@/integrations/supabase/client";
@@ -15,9 +16,6 @@ function getGreeting() {
   if (h < 17) return "God dag";
   return "God kväll";
 }
-
-// Stable — computed once at module load, never changes within a session.
-const THIS_WEEK = getWeekFromToday();
 
 function Dashboard() {
   const { companies, loading } = useCompanies();
@@ -155,8 +153,8 @@ function Dashboard() {
           )}
           {calls.map((c) => {
             const isOutbound = c.direction !== "inbound";
-            const answered = c.outcome === "answered" || (!c.outcome && (["answered", "success", "completed"].includes(c.status ?? "") || (c.duration ?? 0) > 0));
-            const notAnswered = c.outcome === "no-answer" || (!c.outcome && ["no-answer", "noanswer", "missed", "failed", "busy"].includes(c.status ?? ""));
+            const answered = isAnswered(c);
+            const notAnswered = isNotAnswered(c);
             const Icon = notAnswered ? PhoneMissed : isOutbound ? PhoneOutgoing : PhoneIncoming;
             const tone = notAnswered
               ? "bg-destructive/10 text-destructive"
@@ -227,7 +225,7 @@ function WeekPreview({
         </Link>
       </header>
       <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
-        {THIS_WEEK.map((day, idx) => {
+        {getWeekFromToday().map((day, idx) => {
           const key = `${day.getFullYear()}-${day.getMonth()}-${day.getDate()}`;
           const dayItems = byDay.get(key) ?? [];
           const isToday = idx === 0;

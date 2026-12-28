@@ -1,6 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState, useMemo, useEffect, useRef } from "react";
-import { supabase } from "@/integrations/supabase/client";
 import { useServerFn } from "@tanstack/react-start";
 import { ImportDialog } from "@/components/ImportDialog";
 import { AddCompanyDialog } from "@/components/AddCompanyDialog";
@@ -10,9 +9,7 @@ import { PhoneButtons } from "@/components/PhoneButtons";
 import { DialerButton } from "@/components/DialerButton";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Progress } from "@/components/ui/progress";
-
-
-import { useCompanies, STATUS_META, STATUS_ORDER, type Company, type Status } from "@/lib/companies";
+import { fetchTruckCounts, sortByTrucks, useCompanies, STATUS_META, STATUS_ORDER, type Company, type Status } from "@/lib/companies";
 import { CompanyStatusBadge } from "@/components/CompanyStatusBadge";
 import { useLoadMoreOnScroll } from "@/lib/useLoadMoreOnScroll";
 import { useCustomStatuses } from "@/lib/custom-statuses";
@@ -22,9 +19,6 @@ import { Plus, Loader2, Sparkles, Search, UserPlus, Trash2, Archive as ArchiveIc
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/_app/companies")({ component: CompaniesPage });
-
-const countTrucks = (c: { vehicles?: unknown }) =>
-  ((c.vehicles as any[]) ?? []).filter((v: any) => v.type?.toLowerCase() === "lastbil").length;
 
 function CompaniesPage() {
   const { companies, loading, refresh, upsertCompany, refetchCompany, removeCompanies } = useCompanies();
@@ -36,6 +30,7 @@ function CompaniesPage() {
   const [bulkBusy, setBulkBusy] = useState(false);
   const [bulkProgress, setBulkProgress] = useState({ done: 0, total: 0 });
   const cancelRef = useRef(false);
+  const [cancelling, setCancelling] = useState(false);
   const [q, setQ] = useState("");
   const [statusFilter, setStatusFilter] = useState<Status | "all" | `custom:${string}`>("all");
   const { customStatuses } = useCustomStatuses();
@@ -43,18 +38,15 @@ function CompaniesPage() {
   const [visibleCount, setVisibleCount] = useState(100);
   const [truckSort, setTruckSort] = useState<"most" | "least" | null>(null);
   const [truckSortOpen, setTruckSortOpen] = useState(false);
-  // vehicles fetched on-demand when truck sort activates — not in the main list query
-  const [vehicleMap, setVehicleMap] = useState<Map<string, unknown[]>>(new Map());
+  const [truckCounts, setTruckCounts] = useState<Map<string, number> | null>(null);
 
   useEffect(() => {
     if (!truckSort) return;
-    supabase.from("companies").select("id,vehicles").is("archived_folder_id" as any, null)
-      .then(({ data }) => {
-        if (!data) return;
-        const m = new Map<string, unknown[]>();
-        for (const r of data as { id: string; vehicles: unknown[] }[]) m.set(r.id, r.vehicles ?? []);
-        setVehicleMap(m);
-      });
+    let cancelled = false;
+    fetchTruckCounts()
+      .then((counts) => { if (!cancelled) setTruckCounts(counts); })
+      .catch((e) => toast.error(`Could not sort by lastbilar: ${e.message}`));
+    return () => { cancelled = true; };
   }, [truckSort]);
   const research = useServerFn(researchCompanyFn);
   const deleteMany = useServerFn(deleteCompaniesFn);
@@ -75,7 +67,7 @@ function CompaniesPage() {
 
   const filtered = useMemo(() => {
     const qLower = q.toLowerCase();
-    let result = companies.filter((c) => {
+    const result = companies.filter((c) => {
       if (statusFilter === "all") {
         // ok
       } else if (statusFilter.startsWith("custom:")) {
@@ -87,18 +79,8 @@ function CompaniesPage() {
       return true;
     });
 
-    if (truckSort && vehicleMap.size > 0) {
-      result = [...result].sort((a, b) => {
-        const av = (vehicleMap.get(a.id) ?? []) as any[];
-        const bv = (vehicleMap.get(b.id) ?? []) as any[];
-        const diff = bv.filter((v) => v.type?.toLowerCase() === "lastbil").length
-                   - av.filter((v) => v.type?.toLowerCase() === "lastbil").length;
-        return truckSort === "most" ? diff : -diff;
-      });
-    }
-
-    return result;
-  }, [companies, statusFilter, q, truckSort, vehicleMap]);
+    return truckSort && truckCounts ? sortByTrucks(result, truckCounts, truckSort) : result;
+  }, [companies, statusFilter, q, truckSort, truckCounts]);
 
   // Reset window when filters change so we don't render a stale large slice.
   useEffect(() => { setVisibleCount(100); }, [statusFilter, q, truckSort]);
@@ -126,22 +108,17 @@ function CompaniesPage() {
     if (!targets.length) return toast.info("Nothing to research");
     if (!confirm(`Research ${targets.length} companies? This may take a while.`)) return;
     cancelRef.current = false;
+    setCancelling(false);
     setBulkProgress({ done: 0, total: targets.length });
     setBulkBusy(true);
-    const CONCURRENCY = 1;
-    const queue = [...targets];
+    // One at a time, so the research service is not flooded.
     let done = 0;
-    async function worker() {
-      while (queue.length) {
-        if (cancelRef.current) break;
-        const c = queue.shift();
-        if (!c) break;
-        await researchOne(c.id);
-        done++;
-        setBulkProgress({ done, total: targets.length });
-      }
+    for (const c of targets) {
+      if (cancelRef.current) break;
+      await researchOne(c.id);
+      done++;
+      setBulkProgress({ done, total: targets.length });
     }
-    await Promise.all(Array.from({ length: CONCURRENCY }, worker));
     setBulkBusy(false);
     if (cancelRef.current) toast.message(`Research cancelled (${done}/${targets.length})`);
     else toast.success(`Research batch finished (${done})`);
@@ -427,7 +404,7 @@ function CompaniesPage() {
       {addOpen && (
         <AddCompanyDialog
           onClose={() => setAddOpen(false)}
-          onAdded={(id) => { researchOne(id); }}
+          onAdded={async (id) => { await refetchCompany(id); await researchOne(id); }}
         />
       )}
       {selected && (
@@ -436,7 +413,7 @@ function CompaniesPage() {
           onClose={() => setSelected(null)}
           onCompanyChange={(company) => {
             upsertCompany(company);
-            setSelected(company);
+            setSelected((open) => (open?.id === company.id ? company : open));
           }}
           onCompanyDeleted={(id) => removeCompanies([id])}
         />
@@ -474,11 +451,11 @@ function CompaniesPage() {
             </div>
             <div className="flex justify-end pt-2">
               <button
-                onClick={() => { cancelRef.current = true; }}
-                disabled={cancelRef.current}
+                onClick={() => { cancelRef.current = true; setCancelling(true); }}
+                disabled={cancelling}
                 className="inline-flex items-center gap-2 px-3 py-2 rounded-md border border-destructive/30 text-destructive text-sm hover:bg-destructive/10 disabled:opacity-50"
               >
-                {cancelRef.current ? "Cancelling…" : "Cancel"}
+                {cancelling ? "Cancelling…" : "Cancel"}
               </button>
             </div>
           </div>

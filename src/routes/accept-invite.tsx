@@ -62,7 +62,10 @@ function AcceptInvitePage() {
           return;
         }
       } else if (tokenHash) {
-        const { error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type: "invite" });
+        const { error } = await supabase.auth.verifyOtp({
+          token_hash: tokenHash,
+          type: linkType === "recovery" ? "recovery" : "invite",
+        });
         if (error) {
           if (!cancelled) {
             setHasSession(false);
@@ -168,10 +171,11 @@ function AcceptInvitePage() {
       }
 
       // Persist display name to the profile row too.
-      await supabase
+      const { error: profileError } = await supabase
         .from("profiles")
         .update({ display_name: displayName, first_name: firstName.trim(), last_name: lastName.trim() })
         .eq("user_id", pre.user.id);
+      if (profileError) console.error("Could not save the name on the profile", profileError);
 
       // Sign out so the user logs in fresh with their new password.
       await supabase.auth.signOut();

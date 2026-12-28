@@ -18,28 +18,37 @@ export function UserRoleProvider({ children }: { children: ReactNode }) {
   const [roles, setRoles] = useState<AppRole[]>([]);
   const [loading, setLoading] = useState(true);
 
+  // Depend on the id only: the user object changes on every token refresh, and reloading
+  // the role then would tear down the app, including an ongoing call.
+  const userId = user?.id;
   useEffect(() => {
     if (authLoading) return;
-    if (!user) {
+    if (!userId) {
       setRoles([]);
       setLoading(false);
       return;
     }
     let cancelled = false;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    async function load(id: string) {
+      const { data, error } = await supabase.from("user_roles").select("role").eq("user_id", id);
+      if (cancelled) return;
+      if (error) {
+        // Without the role an admin would land in the employee view, so try again.
+        console.error("Could not load the user role", error);
+        retry = setTimeout(() => void load(id), 2000);
+        return;
+      }
+      setRoles((data as { role: AppRole }[]).map((r) => r.role));
+      setLoading(false);
+    }
     setLoading(true);
-    supabase
-      .from("user_roles")
-      .select("role")
-      .eq("user_id", user.id)
-      .then(({ data }) => {
-        if (cancelled) return;
-        setRoles(((data ?? []) as { role: AppRole }[]).map((r) => r.role));
-        setLoading(false);
-      });
+    void load(userId);
     return () => {
       cancelled = true;
+      clearTimeout(retry);
     };
-  }, [user, authLoading]);
+  }, [userId, authLoading]);
 
   const value = useMemo(() => ({
     loading: authLoading || loading,

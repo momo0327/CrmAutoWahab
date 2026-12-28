@@ -1,10 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { TelnyxRTC } from "@telnyx/webrtc";
-import type { INotification } from "@telnyx/webrtc";
+import type { INotification, TelnyxRTC } from "@telnyx/webrtc";
 import type Call from "@telnyx/webrtc/lib/src/Modules/Verto/webrtc/Call";
 import { getTelnyxCredentialsFn } from "@/lib/telnyx.functions";
 import { setCallOutcomeFn } from "@/lib/calls.functions";
+import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 
 export type CallState = "idle" | "dialing" | "ringing" | "in-call" | "ended";
@@ -18,6 +18,55 @@ export interface ActiveCall {
   direction: "outbound" | "inbound";
 }
 
+type CallTarget = { number: string; contactName?: string; companyId?: string };
+
+/** Everything that belongs to one call, so a late event from an old call cannot affect the next one. */
+type CallSession = {
+  target: CallTarget;
+  call: Call | null;
+  answeredAt: number | null;
+  /** Resolves to the id of the call log row once it is saved. */
+  log: Promise<string | null> | null;
+  ended: boolean;
+};
+
+// Shorter "answered" calls are almost always voicemail.
+const VOICEMAIL_THRESHOLD_MS = 8000;
+
+async function logCall({ number, companyId }: CallTarget) {
+  const { data: auth } = await supabase.auth.getSession();
+  if (!auth.session) return null;
+  const { data, error } = await supabase
+    .from("call_logs")
+    .insert({
+      company_id: companyId ?? null,
+      user_id: auth.session.user.id,
+      note: `Outbound call to ${number}`,
+      status: "ongoing",
+      to_number: number,
+      direction: "outbound",
+    })
+    .select("id")
+    .single();
+  if (error) throw error;
+  if (companyId) {
+    await supabase.from("companies").update({ last_contact: new Date().toISOString() }).eq("id", companyId);
+  }
+  return data.id;
+}
+
+async function saveCallNotes({ number, companyId }: CallTarget, text: string) {
+  if (!companyId || !text) return;
+  const { data, error } = await supabase.from("companies").select("notes").eq("id", companyId).single();
+  if (error) throw error;
+  const block = `[${new Date().toLocaleString("sv-SE")} — Call ${number}]\n${text}`;
+  const { error: saveError } = await supabase
+    .from("companies")
+    .update({ notes: data.notes ? `${data.notes}\n\n${block}` : block })
+    .eq("id", companyId);
+  if (saveError) throw saveError;
+}
+
 interface SoftphoneCtx {
   state: CallState;
   call: ActiveCall | null;
@@ -27,14 +76,13 @@ interface SoftphoneCtx {
   sipStatus: SipStatus;
   sipError: string | null;
   outcome: "answered" | "no-answer" | null;
-  startCall: (opts: { number: string; contactName?: string; companyId?: string }) => void;
+  startCall: (opts: CallTarget) => void;
   hangup: () => void;
   toggleMute: () => void;
   sendDtmf: (digit: string) => void;
   setOpen: (v: boolean) => void;
   notes: string;
   setNotes: (v: string) => void;
-  markOutcome: (outcome: "answered" | "no-answer") => Promise<void>;
 }
 
 const Ctx = createContext<SoftphoneCtx | null>(null);
@@ -47,7 +95,7 @@ export function useSoftphone() {
 }
 
 function normalizeE164(num: string) {
-  let cleaned = num.trim().replace(/\s/g, "").replace(/[^\d+]/g, "");
+  const cleaned = num.replace(/[^\d+]/g, "");
   if (cleaned.startsWith("+")) return cleaned;
   if (cleaned.startsWith("00")) return `+${cleaned.slice(2)}`;
   if (cleaned.startsWith("0")) return `+46${cleaned.slice(1)}`;
@@ -60,24 +108,25 @@ export function SoftphoneProvider({ children }: { children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   const [muted, setMuted] = useState(false);
   const [durationSec, setDurationSec] = useState(0);
-  const [notes, setNotes] = useState("");
+  const [notes, setNotesState] = useState("");
   const [sipStatus, setSipStatus] = useState<SipStatus>("disconnected");
   const [sipError, setSipError] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<"answered" | "no-answer" | null>(null);
 
-  const setOutcomeServer = useServerFn(setCallOutcomeFn);
+  const saveOutcome = useServerFn(setCallOutcomeFn);
   const fetchCreds = useServerFn(getTelnyxCredentialsFn);
 
-  const clientRef = useRef<InstanceType<typeof TelnyxRTC> | null>(null);
-  const activeCallRef = useRef<Call | null>(null);
+  const clientRef = useRef<TelnyxRTC | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const tickRef = useRef<number | null>(null);
-  const logIdRef = useRef<string | null>(null);
-  const callWasAnsweredRef = useRef(false);
-  const callAnsweredAtRef = useRef<number | null>(null);
-  const pendingOptsRef = useRef<{ number: string; contactName?: string; companyId?: string } | null>(null);
-  const setOutcomeServerRef = useRef(setOutcomeServer);
-  useEffect(() => { setOutcomeServerRef.current = setOutcomeServer; }, [setOutcomeServer]);
+  const sessionRef = useRef<CallSession | null>(null);
+  const resetTimerRef = useRef<number | null>(null);
+  const notesRef = useRef("");
+
+  const setNotes = useCallback((value: string) => {
+    notesRef.current = value;
+    setNotesState(value);
+  }, []);
 
   const stopTick = useCallback(() => {
     if (tickRef.current) { window.clearInterval(tickRef.current); tickRef.current = null; }
@@ -88,6 +137,44 @@ export function SoftphoneProvider({ children }: { children: React.ReactNode }) {
     setDurationSec(0);
     tickRef.current = window.setInterval(() => setDurationSec((d) => d + 1), 1000);
   }, [stopTick]);
+
+  /** Saves the call notes and clears the panel. */
+  const resetCall = useCallback(() => {
+    if (resetTimerRef.current) window.clearTimeout(resetTimerRef.current);
+    resetTimerRef.current = null;
+    const session = sessionRef.current;
+    sessionRef.current = null;
+    if (session) {
+      saveCallNotes(session.target, notesRef.current.trim()).catch((e) => {
+        console.error("[telnyx] could not save call notes", e);
+        toast.error("The call notes could not be saved");
+      });
+    }
+    setNotes("");
+    setState("idle");
+    setCall(null);
+  }, [setNotes]);
+
+  /** Runs once per call, whichever side hangs up. */
+  const finishCall = useCallback((session: CallSession) => {
+    if (session.ended) return;
+    session.ended = true;
+    stopTick();
+    if (audioRef.current) audioRef.current.srcObject = null;
+
+    const talkMs = session.answeredAt ? Date.now() - session.answeredAt : 0;
+    const result = talkMs >= VOICEMAIL_THRESHOLD_MS ? "answered" : "no-answer";
+    setOutcome(result);
+    setState("ended");
+    void (async () => {
+      const logId = await session.log;
+      if (!logId) return;
+      const res = await saveOutcome({ data: { logId, outcome: result, duration: Math.round(talkMs / 1000) } });
+      if (!res.ok) throw new Error(res.error);
+    })().catch((e) => console.error("[telnyx] could not save the call result", e));
+    // Leave the result on screen for a moment, and time to finish typing notes.
+    resetTimerRef.current = window.setTimeout(resetCall, 1500);
+  }, [resetCall, saveOutcome, stopTick]);
 
   useEffect(() => {
     const a = document.createElement("audio");
@@ -101,16 +188,17 @@ export function SoftphoneProvider({ children }: { children: React.ReactNode }) {
   // Init Telnyx on mount
   useEffect(() => {
     let cancelled = false;
-    let client: InstanceType<typeof TelnyxRTC> | null = null;
+    let client: TelnyxRTC | null = null;
 
     (async () => {
       setSipStatus("connecting");
       try {
-        const creds = await fetchCreds();
+        // The phone library only works in the browser, so it is loaded here and never on the server.
+        const [creds, telnyx] = await Promise.all([fetchCreds(), import("@telnyx/webrtc")]);
         if (cancelled) return;
         if (!creds.ok) { setSipStatus("failed"); setSipError(creds.error); return; }
 
-        client = new TelnyxRTC({
+        client = new telnyx.TelnyxRTC({
           login: creds.username,
           password: creds.password,
         });
@@ -121,7 +209,6 @@ export function SoftphoneProvider({ children }: { children: React.ReactNode }) {
           if (cancelled) return;
           setSipStatus("registered");
           setSipError(null);
-          console.log("[telnyx] ready");
         });
 
         client.on("telnyx.error", (err: any) => {
@@ -137,74 +224,32 @@ export function SoftphoneProvider({ children }: { children: React.ReactNode }) {
         });
 
         client.on("telnyx.notification", (notification: INotification) => {
-          console.log("[telnyx] notification RAW", JSON.stringify({ type: notification.type, state: (notification.call as any)?.state, error: (notification as any).error?.message }));
           if (cancelled) return;
           const telCall = notification.call;
-          console.log("[telnyx] notification", notification.type, (telCall as any)?.state, notification);
-          if (!telCall) return;
+          const session = sessionRef.current;
+          if (notification.type !== "callUpdate" || !telCall || !session) return;
+          if (session.call && session.call.id !== telCall.id) return;
 
-          const opts = pendingOptsRef.current;
-
-          if (notification.type === "callUpdate") {
-            const cs = telCall.state;
-
-            if (cs === "ringing" || cs === "trying") {
-              setState("ringing");
-            } else if (cs === "active") {
-              callWasAnsweredRef.current = true;
-              callAnsweredAtRef.current = Date.now();
-              activeCallRef.current = telCall;
-
-              // Attach remote audio
-              if (audioRef.current) {
-                audioRef.current.srcObject = (telCall as any).remoteStream ?? null;
-                audioRef.current.play().catch(() => {});
-              }
-
-              setState("in-call");
-              setCall((c) => (c ? { ...c, startedAt: Date.now() } : c));
-              startTick();
-
-              // Log call
-              (async () => {
-                const number = opts?.number ?? "";
-                const { data: inserted } = await supabase.from("call_logs").insert({
-                  company_id: opts?.companyId ?? null,
-                  user_id: (await supabase.auth.getUser()).data.user?.id ?? "",
-                  note: `Outbound call to ${number}`,
-                  status: "ongoing",
-                  to_number: number,
-                  direction: "outbound",
-                }).select("id").single();
-                logIdRef.current = inserted?.id ?? null;
-                if (opts?.companyId) {
-                  await supabase.from("companies").update({ last_contact: new Date().toISOString() }).eq("id", opts.companyId);
-                }
-              })().catch((e) => console.error("[telnyx] call_log failed", e));
-
-            } else if (cs === "hangup" || cs === "destroy") {
-              stopTick();
-
-              const VOICEMAIL_THRESHOLD_MS = 8000;
-              const answeredAt = callAnsweredAtRef.current;
-              const talkDuration = answeredAt ? Date.now() - answeredAt : 0;
-              const wasRealAnswer = callWasAnsweredRef.current && talkDuration >= VOICEMAIL_THRESHOLD_MS;
-              const autoOutcome: "answered" | "no-answer" = wasRealAnswer ? "answered" : "no-answer";
-
-              setOutcome(autoOutcome);
-              if (logIdRef.current) {
-                setOutcomeServerRef.current({ data: { logId: logIdRef.current, outcome: autoOutcome } })
-                  .catch((e) => console.error("[telnyx] auto-outcome failed", e));
-              }
-
-              callWasAnsweredRef.current = false;
-              callAnsweredAtRef.current = null;
-              activeCallRef.current = null;
-              logIdRef.current = null;
-              if (audioRef.current) audioRef.current.srcObject = null;
-              setState("ended");
-              window.setTimeout(() => { setState("idle"); setCall(null); }, 1500);
+          const callState = telCall.state;
+          if (callState === "hangup" || callState === "destroy") {
+            finishCall(session);
+          } else if (session.ended) {
+            return;
+          } else if (callState === "ringing" || callState === "trying") {
+            setState("ringing");
+          } else if (callState === "active" && !session.answeredAt) {
+            session.answeredAt = Date.now();
+            session.log = logCall(session.target).catch((e) => {
+              console.error("[telnyx] could not log the call", e);
+              return null;
+            });
+            if (audioRef.current) {
+              audioRef.current.srcObject = telCall.remoteStream ?? null;
+              audioRef.current.play().catch(() => { /* the browser blocked autoplay */ });
             }
+            setState("in-call");
+            setCall((c) => (c ? { ...c, startedAt: Date.now() } : c));
+            startTick();
           }
         });
 
@@ -219,7 +264,7 @@ export function SoftphoneProvider({ children }: { children: React.ReactNode }) {
 
     return () => {
       cancelled = true;
-      try { client?.disconnect(); } catch {}
+      try { client?.disconnect(); } catch { /* already disconnected */ }
       clientRef.current = null;
       stopTick();
     };
@@ -234,89 +279,53 @@ export function SoftphoneProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    callWasAnsweredRef.current = false;
-    callAnsweredAtRef.current = null;
-    logIdRef.current = null;
-    pendingOptsRef.current = opts;
+    if (sessionRef.current && !sessionRef.current.ended) {
+      setOpen(true);
+      toast.error("Hang up the current call first");
+      return;
+    }
+    if (sessionRef.current) resetCall();
+
+    const session: CallSession = { target: opts, call: null, answeredAt: null, log: null, ended: false };
+    sessionRef.current = session;
+    setSipError(null);
     setMuted(false);
     setDurationSec(0);
-    setNotes("");
     setOpen(true);
     setOutcome(null);
     setState("dialing");
     setCall({ ...opts, startedAt: Date.now(), direction: "outbound" });
 
-    const normalized = normalizeE164(opts.number);
-    console.log("[telnyx] calling", normalized);
-
     try {
-      const telCall = client.newCall({
-        destinationNumber: normalized,
-        audio: true,
-        video: false,
-      });
-      console.log("[telnyx] newCall returned", telCall);
-      (telCall as any).on?.("telnyx.notification", (n: any) => console.log("[telnyx] call-level notification", n?.type, n?.call?.state));
-      activeCallRef.current = telCall;
+      session.call = client.newCall({ destinationNumber: normalizeE164(opts.number), audio: true, video: false });
     } catch (err) {
       console.error("[telnyx] newCall failed", err);
       setSipError(err instanceof Error ? err.message : String(err));
-      setState("ended");
-      window.setTimeout(() => { setState("idle"); setCall(null); }, 1500);
+      finishCall(session);
     }
-  }, [sipStatus]);
+  }, [sipStatus, resetCall, finishCall]);
 
-  const hangup = useCallback(async () => {
-    const activeCallSnapshot = call;
-    const trimmedNotes = notes.trim();
-
-    if (activeCallSnapshot?.companyId && trimmedNotes) {
-      (async () => {
-        const { data: existing } = await supabase.from("companies").select("notes").eq("id", activeCallSnapshot.companyId!).maybeSingle();
-        const stamp = new Date().toLocaleString();
-        const block = `[${stamp} — Call ${activeCallSnapshot.number}]\n${trimmedNotes}`;
-        const merged = existing?.notes ? `${existing.notes}\n\n${block}` : block;
-        await supabase.from("companies").update({ notes: merged }).eq("id", activeCallSnapshot.companyId!);
-      })().catch((e) => console.error("[telnyx] save notes failed", e));
-    }
-
-    try { activeCallRef.current?.hangup(); } catch (e) { console.error("[telnyx] hangup error", e); }
-
-    stopTick();
-    setState("ended");
-    if (audioRef.current) audioRef.current.srcObject = null;
-    window.setTimeout(() => {
-      setState("idle");
-      setCall(null);
-      activeCallRef.current = null;
-    }, 1200);
-  }, [stopTick, call, notes]);
+  const hangup = useCallback(() => {
+    const session = sessionRef.current;
+    if (!session) return;
+    try { session.call?.hangup(); } catch (e) { console.error("[telnyx] hangup error", e); }
+    finishCall(session);
+  }, [finishCall]);
 
   const toggleMute = useCallback(() => {
-    setMuted((m) => {
-      const next = !m;
-      try {
-        if (next) activeCallRef.current?.muteAudio();
-        else activeCallRef.current?.unmuteAudio();
-      } catch {}
-      return next;
-    });
-  }, []);
+    const active = sessionRef.current?.call;
+    if (!active) return;
+    if (muted) active.unmuteAudio();
+    else active.muteAudio();
+    setMuted(!muted);
+  }, [muted]);
 
   const sendDtmf = useCallback((digit: string) => {
-    try { activeCallRef.current?.dtmf(digit); } catch {}
+    sessionRef.current?.call?.dtmf(digit);
   }, []);
 
-  const markOutcome = useCallback(async (next: "answered" | "no-answer") => {
-    setOutcome(next);
-    const id = logIdRef.current;
-    if (!id) return;
-    try { await setOutcomeServer({ data: { logId: id, outcome: next } }); }
-    catch (e) { console.error("[telnyx] markOutcome failed", e); }
-  }, [setOutcomeServer]);
-
   return (
-    <Ctx.Provider value={{ state, call, open, muted, durationSec, sipStatus, sipError, outcome, startCall, hangup, toggleMute, sendDtmf, setOpen, notes, setNotes, markOutcome }}>
+    <Ctx.Provider value={{ state, call, open, muted, durationSec, sipStatus, sipError, outcome, startCall, hangup, toggleMute, sendDtmf, setOpen, notes, setNotes }}>
       {children}
     </Ctx.Provider>
   );

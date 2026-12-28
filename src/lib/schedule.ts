@@ -15,12 +15,19 @@ export type ScheduledCall = {
 const TABLE = "scheduled_calls" as const;
 
 export async function listSchedules(): Promise<ScheduledCall[]> {
-  const { data, error } = await (supabase as any)
-    .from(TABLE)
-    .select("*")
-    .order("scheduled_at", { ascending: true });
-  if (error) throw error;
-  return (data ?? []) as ScheduledCall[];
+  const PAGE = 1000;
+  const all: ScheduledCall[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await (supabase as any)
+      .from(TABLE)
+      .select("*")
+      .order("scheduled_at", { ascending: true })
+      .order("id")
+      .range(from, from + PAGE - 1);
+    if (error) throw error;
+    all.push(...(data as ScheduledCall[]));
+    if (data.length < PAGE) return all;
+  }
 }
 
 export async function listSchedulesForCompany(companyId: string): Promise<ScheduledCall[]> {

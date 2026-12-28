@@ -1,14 +1,14 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight, Phone, SlidersHorizontal } from "lucide-react";
+import { toast } from "sonner";
 import { CompanySheet } from "@/components/call-mode/CompanySheet";
 import { button } from "@/components/call-mode/styles";
 import { CallModeSkeleton } from "@/components/PageSkeletons";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { supabase } from "@/integrations/supabase/client";
-import { STATUS_META, STATUS_ORDER, useCompanies, type Company, type Status } from "@/lib/companies";
+import { fetchTruckCounts, sortByTrucks, STATUS_META, STATUS_ORDER, useCompanies, type Company, type Status } from "@/lib/companies";
 import { useCustomStatuses } from "@/lib/custom-statuses";
 
 export const Route = createFileRoute("/_app/call-mode")({ component: CallModePage });
@@ -44,26 +44,13 @@ function CallModePage() {
         ? companies.filter((c) => c.custom_status_id === selectedStatus.slice(7))
         : companies.filter((c) => c.status === selectedStatus && !c.custom_status_id);
       setQueue(filtered);
-      // Restore last company position by ID — use sorted order if sort is active
-      try {
-        const lastId = localStorage.getItem(CALL_MODE_COMPANY_KEY);
-        if (lastId && truckSort && vehicleMap.size > 0) {
-          const sorted = [...filtered].sort((a, b) => {
-            const av = (vehicleMap.get(a.id) ?? []) as any[];
-            const bv = (vehicleMap.get(b.id) ?? []) as any[];
-            const diff = bv.filter((v: any) => v.type?.toLowerCase() === "lastbil").length
-                       - av.filter((v: any) => v.type?.toLowerCase() === "lastbil").length;
-            return truckSort === "most" ? diff : -diff;
-          });
-          const restored = sorted.findIndex((c) => c.id === lastId);
-          setIdx(restored > 0 ? restored : 0);
-        } else {
-          const restored = lastId ? filtered.findIndex((c) => c.id === lastId) : -1;
-          setIdx(restored > 0 ? restored : 0);
-        }
-      } catch {
-        setIdx(0);
-      }
+      // Restore the last company, in the order it is shown.
+      const ordered = truckSort && truckCounts ? sortByTrucks(filtered, truckCounts, truckSort) : filtered;
+      let lastId: string | null = null;
+      try { lastId = localStorage.getItem(CALL_MODE_COMPANY_KEY); } catch { /* storage unavailable */ }
+      setIdx(Math.max(0, ordered.findIndex((c) => c.id === lastId)));
+    } else {
+      setQueue([]);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedStatus, companies.length]);
@@ -72,9 +59,8 @@ function CallModePage() {
   // but never remove entries — so swiping back still works.
   useEffect(() => {
     if (queue.length === 0) return;
-    setQueue((prev) =>
-      prev.map((q) => companies.find((c) => c.id === q.id) ?? q),
-    );
+    const byId = new Map(companies.map((c) => [c.id, c]));
+    setQueue((prev) => prev.map((q) => byId.get(q.id) ?? q));
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [companies]);
 
@@ -82,33 +68,24 @@ function CallModePage() {
   const [direction, setDirection] = useState<"left" | "right" | null>(null);
   const [animating, setAnimating] = useState(false);
   const [truckSort, setTruckSort] = useState<"most" | "least" | null>(null);
-  const [vehicleMap, setVehicleMap] = useState<Map<string, unknown[]>>(new Map());
+  const [truckCounts, setTruckCounts] = useState<Map<string, number> | null>(null);
 
   // Touch swipe
   const touchStartX = useRef<number | null>(null);
 
-  // Fetch vehicles on-demand when truck sort activates
   useEffect(() => {
     if (!truckSort) return;
-    supabase.from("companies").select("id,vehicles").is("archived_folder_id" as any, null)
-      .then(({ data }) => {
-        if (!data) return;
-        const m = new Map<string, unknown[]>();
-        for (const r of data as { id: string; vehicles: unknown[] }[]) m.set(r.id, r.vehicles ?? []);
-        setVehicleMap(m);
-      });
+    let cancelled = false;
+    fetchTruckCounts()
+      .then((counts) => { if (!cancelled) setTruckCounts(counts); })
+      .catch((e) => toast.error(`Could not sort by lastbilar: ${e.message}`));
+    return () => { cancelled = true; };
   }, [truckSort]);
 
-  const sortedQueue = useMemo(() => {
-    if (!truckSort) return queue;
-    return [...queue].sort((a, b) => {
-      const av = (vehicleMap.get(a.id) ?? []) as any[];
-      const bv = (vehicleMap.get(b.id) ?? []) as any[];
-      const diff = bv.filter((v: any) => v.type?.toLowerCase() === "lastbil").length
-                 - av.filter((v: any) => v.type?.toLowerCase() === "lastbil").length;
-      return truckSort === "most" ? diff : -diff;
-    });
-  }, [queue, truckSort, vehicleMap]);
+  const sortedQueue = useMemo(
+    () => (truckSort && truckCounts ? sortByTrucks(queue, truckCounts, truckSort) : queue),
+    [queue, truckSort, truckCounts],
+  );
 
   const company = sortedQueue[idx] ?? null;
 

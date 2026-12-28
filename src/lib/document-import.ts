@@ -48,14 +48,9 @@ export async function parseExcelBlob(blob: Blob): Promise<ParsedRow[]> {
   });
 }
 
-/** Adds the companies the user does not already have. */
-export async function importCompanies(
-  userId: string,
-  rows: ParsedRow[],
-  onProgress: (done: number, total: number) => void,
-) {
+/** Leaves out the companies the user already has. */
+export async function findNewCompanies(userId: string, rows: ParsedRow[]) {
   const PAGE = 1000;
-  const BATCH = 500;
   const existing = new Set<string>();
   for (let from = 0; ; from += PAGE) {
     const { data, error } = await supabase
@@ -66,10 +61,23 @@ export async function importCompanies(
       .order("id")
       .range(from, from + PAGE - 1);
     if (error) throw error;
-    for (const c of data) if (c.org_number) existing.add(c.org_number.toLowerCase());
+    for (const c of data) {
+      const org = normalizeOrg(c.org_number);
+      if (org) existing.add(org);
+    }
     if (data.length < PAGE) break;
   }
-  const fresh = rows.filter((r) => !r.org_number || !existing.has(r.org_number.toLowerCase()));
+  return rows.filter((r) => !r.org_number || !existing.has(r.org_number));
+}
+
+/** Adds the companies the user does not already have. */
+export async function importCompanies(
+  userId: string,
+  rows: ParsedRow[],
+  onProgress: (done: number, total: number) => void,
+) {
+  const BATCH = 500;
+  const fresh = await findNewCompanies(userId, rows);
   for (let i = 0; i < fresh.length; i += BATCH) {
     const batch = fresh.slice(i, i + BATCH);
     const { error } = await supabase

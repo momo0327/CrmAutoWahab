@@ -40,7 +40,7 @@ CREATE POLICY "Employees read shared documents" ON public.shared_documents
   FOR SELECT USING (
     EXISTS (
       SELECT 1 FROM public.document_shares ds
-      WHERE ds.document_id = id AND ds.employee_id = auth.uid()
+      WHERE ds.document_id = public.shared_documents.id AND ds.employee_id = auth.uid()
     )
   );
 

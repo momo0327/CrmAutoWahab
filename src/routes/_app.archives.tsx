@@ -69,8 +69,6 @@ function ArchivesPage() {
     return () => { cancelled = true; };
   }, [open]);
 
-  const counts = useMemo(() => new Map(folders.map((f) => [f.id, 0])), [folders]);
-
   const filteredCompanies = useMemo(() => {
     if (statusFilter === "all") return companies;
     if (statusFilter.startsWith("custom:")) {
@@ -80,38 +78,27 @@ function ArchivesPage() {
     return companies.filter((c) => c.status === statusFilter && !c.custom_status_id);
   }, [companies, statusFilter]);
 
-  async function deleteFolder(folder: ArchiveFolder) {
-    if (!confirm(`Delete folder "${folder.name}"? Companies inside will be restored to the main list.`))
-      return;
-    // Unarchive companies first
-    const { error: e1 } = await supabase
+  /** Both folder buttons do this: companies always return to the main list before the folder goes. */
+  async function emptyAndRemoveFolder(folder: ArchiveFolder, question: string, done: string) {
+    if (!confirm(question)) return;
+    const { error: restoreError } = await supabase
       .from("companies")
-      .update({ archived_folder_id: null, archived_at: null } as any)
-      .eq("archived_folder_id" as any, folder.id);
-    if (e1) return toast.error(e1.message);
-    const { error: e2 } = await (supabase as any).from("archive_folders").delete().eq("id", folder.id);
-    if (e2) return toast.error(e2.message);
-    toast.success("Folder deleted, companies restored");
+      .update({ archived_folder_id: null, archived_at: null })
+      .eq("archived_folder_id", folder.id);
+    if (restoreError) return toast.error(restoreError.message);
+    const { error } = await (supabase as any).from("archive_folders").delete().eq("id", folder.id);
+    if (error) return toast.error(error.message);
+    toast.success(done);
     setOpen(null);
     await loadFolders();
     await refreshCompanies();
   }
 
-  async function restoreFolder(folder: ArchiveFolder) {
-    if (!confirm(`Restore folder "${folder.name}"? All companies inside will return to the Companies page.`))
-      return;
-    const { error: e1 } = await supabase
-      .from("companies")
-      .update({ archived_folder_id: null, archived_at: null } as any)
-      .eq("archived_folder_id" as any, folder.id);
-    if (e1) return toast.error(e1.message);
-    const { error: e2 } = await (supabase as any).from("archive_folders").delete().eq("id", folder.id);
-    if (e2) return toast.error(e2.message);
-    toast.success(`Restored ${folder.name} to Companies`);
-    setOpen(null);
-    await loadFolders();
-    await refreshCompanies();
-  }
+  const deleteFolder = (folder: ArchiveFolder) =>
+    emptyAndRemoveFolder(folder, `Delete folder "${folder.name}"? Companies inside will be restored to the main list.`, "Folder deleted, companies restored");
+
+  const restoreFolder = (folder: ArchiveFolder) =>
+    emptyAndRemoveFolder(folder, `Restore folder "${folder.name}"? All companies inside will return to the Companies page.`, `Restored ${folder.name} to Companies`);
 
   async function restoreCompany(companyId: string) {
     const { error } = await supabase
@@ -278,7 +265,7 @@ function ArchivesPage() {
             onClose={() => setSelectedCompany(null)}
             onCompanyChange={(updated) => {
               setCompanies((prev) => prev.map((c) => c.id === updated.id ? updated : c));
-              setSelectedCompany(updated);
+              setSelectedCompany((open) => (open?.id === updated.id ? updated : open));
             }}
             onCompanyDeleted={(id) => {
               setCompanies((prev) => prev.filter((c) => c.id !== id));

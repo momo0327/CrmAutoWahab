@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { Search, ArrowUpDown, Download } from "lucide-react";
+import { downloadCsv as exportCsv } from "@/lib/csv";
 
 export type Vehicle = {
   registration?: string;
@@ -17,17 +18,12 @@ type SortKey = keyof Vehicle;
 export function VehiclesTable({ vehicles, fill }: { vehicles: Vehicle[]; fill?: boolean }) {
   const [q, setQ] = useState("");
   const [typeFilter, setTypeFilter] = useState<string>("lastbil");
-  const [brandFilter, setBrandFilter] = useState<string>("");
   const [fuelFilter, setFuelFilter] = useState<string>("");
   const [sortKey, setSortKey] = useState<SortKey>("registration");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
 
   const types = useMemo(
     () => Array.from(new Set(vehicles.map((v) => v.type).filter(Boolean) as string[])).sort(),
-    [vehicles],
-  );
-  const brands = useMemo(
-    () => Array.from(new Set(vehicles.map((v) => v.brand).filter(Boolean) as string[])).sort(),
     [vehicles],
   );
   const fuels = useMemo(
@@ -39,7 +35,6 @@ export function VehiclesTable({ vehicles, fill }: { vehicles: Vehicle[]; fill?: 
     const ql = q.toLowerCase();
     const list = vehicles.filter((v) => {
       if (typeFilter && v.type !== typeFilter) return false;
-      if (brandFilter && v.brand !== brandFilter) return false;
       if (fuelFilter && v.fuel !== fuelFilter) return false;
       if (!ql) return true;
       return [v.registration, v.brand, v.model, v.type, v.year, v.fuel]
@@ -53,7 +48,7 @@ export function VehiclesTable({ vehicles, fill }: { vehicles: Vehicle[]; fill?: 
       return (av > bv ? 1 : -1) * (sortDir === "asc" ? 1 : -1);
     });
     return list;
-  }, [vehicles, q, typeFilter, brandFilter, fuelFilter, sortKey, sortDir]);
+  }, [vehicles, q, typeFilter, fuelFilter, sortKey, sortDir]);
 
   function toggleSort(k: SortKey) {
     if (sortKey === k) setSortDir(sortDir === "asc" ? "desc" : "asc");
@@ -61,18 +56,8 @@ export function VehiclesTable({ vehicles, fill }: { vehicles: Vehicle[]; fill?: 
   }
 
   function downloadCsv() {
-    const headers = ["registration", "brand", "model", "type", "year", "fuel", "weight"];
-    const rows = filtered.map((v) =>
-      headers.map((h) => `"${(v[h as SortKey] ?? "").toString().replace(/"/g, '""')}"`).join(","),
-    );
-    const csv = [headers.join(","), ...rows].join("\n");
-    const blob = new Blob([csv], { type: "text/csv" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "vehicles.csv";
-    a.click();
-    URL.revokeObjectURL(url);
+    const headers: SortKey[] = ["registration", "brand", "model", "type", "year", "fuel", "weight"];
+    exportCsv("vehicles.csv", [headers, ...filtered.map((v) => headers.map((h) => v[h]))]);
   }
 
   if (!vehicles.length) {

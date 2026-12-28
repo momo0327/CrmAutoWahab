@@ -2,11 +2,18 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
+// The database only lets people change their own templates, and answers with no rows otherwise.
+const NOT_YOURS = "Du kan bara ändra dina egna mallar.";
+
+function escapeHtml(text: string) {
+  return text.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+}
+
 // ─── Send Email ───────────────────────────────────────────────────────────────
 
 export const sendEmailFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) =>
+  .validator((d: unknown) =>
     z.object({
       companyId: z.string().uuid().optional(),
       toEmail: z.string().email(),
@@ -51,18 +58,18 @@ export const sendEmailFn = createServerFn({ method: "POST" })
         subject: data.subject,
         content: [
           { type: "text/plain", value: data.body },
-          { type: "text/html", value: `<!DOCTYPE html><html><body style="font-family:sans-serif;font-size:15px;line-height:1.6;color:#1a1a1a;padding:24px">${data.body.replace(/\n/g, "<br>")}</body></html>` },
+          { type: "text/html", value: `<!DOCTYPE html><html><body style="font-family:sans-serif;font-size:15px;line-height:1.6;color:#1a1a1a;padding:24px">${escapeHtml(data.body).replace(/\n/g, "<br>")}</body></html>` },
         ],
       }),
     });
 
     if (!sgRes.ok) {
-      const errText = await sgRes.text();
-      return { ok: false, error: `SendGrid error: ${errText}` };
+      console.error("SendGrid error", sgRes.status, await sgRes.text());
+      return { ok: false, error: `The email could not be sent (SendGrid error ${sgRes.status}).` };
     }
 
     // Log the sent email
-    await supabase.from("email_logs" as any).insert({
+    const { error: logError } = await supabase.from("email_logs" as any).insert({
       user_id: userId,
       company_id: data.companyId ?? null,
       from_email: userEmail,
@@ -71,6 +78,8 @@ export const sendEmailFn = createServerFn({ method: "POST" })
       body: data.body,
       template_id: data.templateId ?? null,
     });
+    // The email has already gone out, so this must not look like a failed send.
+    if (logError) console.error("Could not save the sent email to the history", logError);
 
     return { ok: true };
   });
@@ -86,13 +95,13 @@ export const getEmailTemplatesFn = createServerFn({ method: "GET" })
       .select("*")
       .or(`user_id.eq.${userId},is_shared.eq.true`)
       .order("name");
-    if (error) return { templates: [] };
+    if (error) throw new Error(error.message);
     return { templates: data ?? [] };
   });
 
 export const saveEmailTemplateFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) =>
+  .validator((d: unknown) =>
     z.object({
       id: z.string().uuid().optional(),
       name: z.string().min(1),
@@ -105,8 +114,9 @@ export const saveEmailTemplateFn = createServerFn({ method: "POST" })
     const { supabase, userId } = context;
     const payload = { name: data.name, subject: data.subject, body: data.body, is_shared: data.isShared };
     if (data.id) {
-      const { error } = await supabase.from("email_templates" as any).update(payload).eq("id", data.id);
+      const { data: rows, error } = await supabase.from("email_templates" as any).update(payload).eq("id", data.id).select("id");
       if (error) return { ok: false, error: error.message };
+      if (!rows?.length) return { ok: false, error: NOT_YOURS };
     } else {
       const { error } = await supabase.from("email_templates" as any).insert({ ...payload, user_id: userId });
       if (error) return { ok: false, error: error.message };
@@ -116,11 +126,12 @@ export const saveEmailTemplateFn = createServerFn({ method: "POST" })
 
 export const deleteEmailTemplateFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ id: z.string().uuid() }).parse(d))
+  .validator((d: unknown) => z.object({ id: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
     const { supabase } = context;
-    const { error } = await supabase.from("email_templates" as any).delete().eq("id", data.id);
+    const { data: rows, error } = await supabase.from("email_templates" as any).delete().eq("id", data.id).select("id");
     if (error) return { ok: false, error: error.message };
+    if (!rows?.length) return { ok: false, error: NOT_YOURS };
     return { ok: true };
   });
 
@@ -135,7 +146,7 @@ export const getSentEmailsFn = createServerFn({ method: "GET" })
       .select("*")
       .order("sent_at", { ascending: false })
       .limit(500);
-    if (error) return { logs: [] };
+    if (error) throw new Error(error.message);
     return { logs: logs ?? [] };
   });
 
@@ -143,7 +154,7 @@ export const getSentEmailsFn = createServerFn({ method: "GET" })
 
 export const getCompanyEmailLogsFn = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ companyId: z.string().uuid() }).parse(d))
+  .validator((d: unknown) => z.object({ companyId: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
     const { supabase } = context;
     const { data: logs, error } = await supabase
@@ -151,6 +162,6 @@ export const getCompanyEmailLogsFn = createServerFn({ method: "GET" })
       .select("*")
       .eq("company_id", data.companyId)
       .order("sent_at", { ascending: false });
-    if (error) return { logs: [] };
+    if (error) throw new Error(error.message);
     return { logs: logs ?? [] };
   });

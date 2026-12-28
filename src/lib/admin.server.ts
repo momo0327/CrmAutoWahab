@@ -30,21 +30,19 @@ export async function deleteEmployee(adminUserId: string, employeeId: string, pa
   }
   await verifier.auth.signOut();
 
-  // Clean app data, then remove the auth user.
-  await Promise.all([
-    supabaseAdmin.from("call_logs").delete().eq("user_id", employeeId),
-    supabaseAdmin.from("companies").delete().eq("user_id", employeeId),
-    supabaseAdmin.from("user_roles").delete().eq("user_id", employeeId),
-    supabaseAdmin.from("profiles").delete().eq("user_id", employeeId),
-  ]);
-
+  // Deleting the account also removes everything linked to it (companies, calls, roles, profile...).
+  // It goes first: if it fails, nothing has been lost.
   const { error: delErr } = await supabaseAdmin.auth.admin.deleteUser(employeeId);
   if (delErr) {
     return { ok: false as const, error: delErr.message };
   }
+  // These tables are not linked to the account in the database.
+  for (const table of ["scheduled_calls", "archive_folders", "email_categories"]) {
+    const { error } = await (supabaseAdmin as any).from(table).delete().eq("user_id", employeeId);
+    if (error) console.error(`Could not clean up ${table} for a deleted employee`, error);
+  }
   return { ok: true as const };
 }
-
 
 export async function assertAdmin(supabase: any, userId: string) {
   const { data, error } = await supabase
@@ -84,13 +82,12 @@ export async function listAllAuthUsers() {
   return allUsers;
 }
 
-async function fetchAll<T>(
-  builder: () => any,
-): Promise<T[]> {
+/** Reads every row. Supabase returns at most 1000 per request, and paging needs a fixed order. */
+export async function fetchAll<T>(builder: () => any): Promise<T[]> {
   const pageSize = 1000;
   const all: T[] = [];
   for (let from = 0; ; from += pageSize) {
-    const { data, error } = await builder().range(from, from + pageSize - 1);
+    const { data, error } = await builder().order("id").range(from, from + pageSize - 1);
     if (error) throw new Error(error.message);
     if (!data || data.length === 0) break;
     all.push(...(data as T[]));
@@ -235,12 +232,8 @@ export async function inviteUser(email: string, role: "admin" | "user" = "user")
   // If a previous invite to the same email never completed account setup,
   // delete that pending shell user so we can issue a fresh invitation.
   try {
-    const { data: existing } = await supabaseAdmin.auth.admin.listUsers({ page: 1, perPage: 1000 });
-    const pending = existing?.users.find(
-      (u) =>
-        u.email?.toLowerCase() === email.toLowerCase() &&
-        (u.user_metadata as { needs_password_setup?: boolean } | null)?.needs_password_setup ===
-          true,
+    const pending = (await listAllAuthUsers()).find(
+      (u) => u.email?.toLowerCase() === email.toLowerCase() && u.needsPasswordSetup,
     );
     if (pending) {
       await supabaseAdmin.auth.admin.deleteUser(pending.id);
@@ -264,9 +257,12 @@ export async function inviteUser(email: string, role: "admin" | "user" = "user")
   if (newUserId && role === "admin") {
     // The handle_new_user_role trigger inserts the default 'user' role.
     // Add the admin role on top so the invitee signs in with full access.
-    await supabaseAdmin
+    const { error: roleError } = await supabaseAdmin
       .from("user_roles")
       .upsert({ user_id: newUserId, role: "admin" }, { onConflict: "user_id,role" });
+    if (roleError) {
+      return { ok: false as const, error: `Invited, but the admin role could not be set: ${roleError.message}` };
+    }
   }
 
   return { ok: true as const, userId: newUserId };

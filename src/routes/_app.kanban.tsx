@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { DragDropContext, Droppable, Draggable, type DropResult, type DraggableProvided, type DraggableStateSnapshot } from "@hello-pangea/dnd";
+import { toast } from "sonner";
 import { CompanyDrawer } from "@/components/CompanyDrawer";
 import {
   useCompanies,
@@ -62,8 +63,9 @@ function PipelinePage() {
     const company = companies.find((c) => c.id === r.draggableId);
     if (!company || company.status === newStatus) return;
     upsertCompany({ ...company, status: newStatus, status_changed_at: new Date().toISOString() });
-    updateStatus(r.draggableId, newStatus).then(({ data }) => {
-      if (data) upsertCompany(data as Company);
+    updateStatus(r.draggableId, newStatus).then(({ data, error }) => {
+      if (error) toast.error(`Could not move ${company.name}: ${error.message}`);
+      upsertCompany(data ?? company); // put the card back if it was not saved
     });
   }, [companies, upsertCompany]);
 
@@ -151,7 +153,7 @@ function PipelinePage() {
         <CompanyDrawer
           company={selected}
           onClose={() => setSelected(null)}
-          onCompanyChange={(c) => { upsertCompany(c); setSelected(c); }}
+          onCompanyChange={(c) => { upsertCompany(c); setSelected((open) => (open?.id === c.id ? c : open)); }}
           onCompanyDeleted={(id) => removeCompanies([id])}
         />
       )}

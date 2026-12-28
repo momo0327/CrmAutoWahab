@@ -8,37 +8,37 @@ import { toast } from "sonner";
 const db = supabase as any;
 
 export function useDocumentNotifications() {
-  const { user } = useAuth();
+  const userId = useAuth().user?.id;
   const { isAdmin } = useUserRole();
   const navigate = useNavigate();
   const [pendingCount, setPendingCount] = useState(0);
 
   const fetchCount = useCallback(async () => {
-    if (!user || isAdmin) return;
+    if (!userId || isAdmin) return;
     const { data } = await db
       .from("document_shares")
       .select("id")
-      .eq("employee_id", user.id)
+      .eq("employee_id", userId)
       .is("imported_at", null);
     setPendingCount((data as any[] ?? []).length);
-  }, [user, isAdmin]);
+  }, [userId, isAdmin]);
 
   useEffect(() => {
     fetchCount();
   }, [fetchCount]);
 
   useEffect(() => {
-    if (!user || isAdmin) return;
+    if (!userId || isAdmin) return;
 
     const channel = supabase
-      .channel(`doc-shares-${user.id}`)
+      .channel(`doc-shares-${userId}`)
       .on(
         "postgres_changes" as any,
         {
           event: "INSERT",
           schema: "public",
           table: "document_shares",
-          filter: `employee_id=eq.${user.id}`,
+          filter: `employee_id=eq.${userId}`,
         },
         async (payload: any) => {
           // Fetch the document name and sharer name
@@ -72,7 +72,7 @@ export function useDocumentNotifications() {
           event: "UPDATE",
           schema: "public",
           table: "document_shares",
-          filter: `employee_id=eq.${user.id}`,
+          filter: `employee_id=eq.${userId}`,
         },
         () => {
           // Recount when imported_at is set
@@ -82,7 +82,7 @@ export function useDocumentNotifications() {
       .subscribe();
 
     return () => { supabase.removeChannel(channel); };
-  }, [user, isAdmin, fetchCount, navigate]);
+  }, [userId, isAdmin, fetchCount, navigate]);
 
   return { pendingCount };
 }

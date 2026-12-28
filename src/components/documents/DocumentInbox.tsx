@@ -20,6 +20,19 @@ type ReceivedDoc = {
   shared_documents: { name: string; file_name: string; storage_path: string; file_size: number | null };
 };
 
+/**
+ * Uses the signed-in user's own access first, which also works once the bucket is private.
+ * The public link covers the current setup, where the storage rule does not reach employees.
+ */
+async function downloadDocument(path: string) {
+  const bucket = supabase.storage.from("documents");
+  const { data } = await bucket.download(path);
+  if (data) return data;
+  const res = await fetch(bucket.getPublicUrl(path).data.publicUrl);
+  if (!res.ok) throw new Error("The file could not be downloaded.");
+  return res.blob();
+}
+
 /** Documents shared with the signed-in user, which can be imported into their companies. */
 export function DocumentInbox() {
   const { user } = useAuth();
@@ -51,10 +64,7 @@ export function DocumentInbox() {
   async function openPreview(doc: ReceivedDoc) {
     setOpening(doc.id);
     try {
-      const { data } = supabase.storage.from("documents").getPublicUrl(doc.shared_documents.storage_path);
-      const res = await fetch(data.publicUrl);
-      if (!res.ok) throw new Error("The file could not be downloaded.");
-      const rows = await parseExcelBlob(await res.blob());
+      const rows = await parseExcelBlob(await downloadDocument(doc.shared_documents.storage_path));
       if (rows.length) setPreview({ doc, rows });
       else toast.error("No companies found in this file. It needs a 'Namn' and an 'Organisationsnr' column.");
     } catch (e) {

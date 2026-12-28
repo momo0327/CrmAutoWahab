@@ -1,4 +1,4 @@
-import { createRouter, useRouter } from "@tanstack/react-router";
+import { createRouter, useRouter, type ErrorComponentProps } from "@tanstack/react-router";
 import { routeTree } from "./routeTree.gen";
 import { supabase } from "@/integrations/supabase/client";
 import { RouteSkeleton } from "@/components/PageSkeletons";
@@ -18,13 +18,17 @@ if (typeof window !== "undefined" && !(window as any).__serverFnAuthPatched) {
         if (!headers.has("authorization")) headers.set("authorization", `Bearer ${token}`);
         init = { ...(init || {}), headers };
       }
+      const response = await origFetch(input as any, init);
+      // Without this, pages would treat the refusal as if it were data.
+      if (response.status === 401) throw new Error("Your session has expired. Please sign in again.");
+      return response;
     }
     return origFetch(input as any, init);
   };
 }
 
 
-function DefaultErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
+function DefaultErrorComponent({ error, reset }: ErrorComponentProps) {
   const router = useRouter();
 
   return (
@@ -50,7 +54,7 @@ function DefaultErrorComponent({ error, reset }: { error: Error; reset: () => vo
         <p className="mt-2 text-sm text-muted-foreground">
           An unexpected error occurred. Please try again.
         </p>
-        {import.meta.env.DEV && error.message && (
+        {import.meta.env.DEV && error instanceof Error && (
           <pre className="mt-4 max-h-40 overflow-auto rounded-md bg-muted p-3 text-left font-mono text-xs text-destructive">
             {error.message}
           </pre>

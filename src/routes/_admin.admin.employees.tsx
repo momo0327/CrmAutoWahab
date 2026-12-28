@@ -1,10 +1,7 @@
 import { ListSkeleton } from "@/components/PageSkeletons";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useServerFn } from "@tanstack/react-start";
-import { useQuery } from "@tanstack/react-query";
-import { useEffect } from "react";
-import { supabase } from "@/integrations/supabase/client";
-import { getEmployeesOverviewFn } from "@/lib/admin.functions";
+import { LoadError } from "@/components/documents/shared";
+import { useAdminOverview } from "@/lib/useAdminOverview";
 import { Mail, Phone, ShieldCheck, Building2, CheckCircle2 } from "lucide-react";
 
 export const Route = createFileRoute("/_admin/admin/employees")({
@@ -12,24 +9,7 @@ export const Route = createFileRoute("/_admin/admin/employees")({
 });
 
 function AdminEmployees() {
-  const fetchOverview = useServerFn(getEmployeesOverviewFn);
-  const { data, isLoading, refetch } = useQuery({
-    queryKey: ["admin-employees"],
-    queryFn: () => fetchOverview({}),
-    refetchInterval: 15000,
-    refetchOnWindowFocus: false,
-  });
-
-  useEffect(() => {
-    const channel = supabase
-      .channel("admin-employees-list")
-      .on("postgres_changes", { event: "*", schema: "public", table: "call_logs" }, () => refetch())
-      .on("postgres_changes", { event: "*", schema: "public", table: "companies" }, () => refetch())
-      .subscribe();
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, [refetch]);
+  const { data, isLoading, error, refetch } = useAdminOverview();
 
   return (
     <div className="p-8 w-full space-y-8">
@@ -42,6 +22,8 @@ function AdminEmployees() {
 
       {isLoading ? (
         <ListSkeleton rows={6} />
+      ) : error && !data ? (
+        <LoadError message={error.message} onRetry={() => void refetch()} />
       ) : (
         <div className="grid gap-3">
           {data?.employees

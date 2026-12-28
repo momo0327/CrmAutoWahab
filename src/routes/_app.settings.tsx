@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
+import { downloadCsv } from "@/lib/csv";
 import { useAuth } from "@/lib/auth";
 import { STATUS_META, useCompanies } from "@/lib/companies";
 import { useI18n } from "@/lib/i18n";
@@ -62,20 +63,14 @@ function SettingsPage() {
   }
 
   function exportCsv() {
-    const rows = [
+    downloadCsv(`companies-${Date.now()}.csv`, [
       ["Name", "Org Number", "Status", "Phones", "Website", "Contact", "Trucks", "Last Contact", "Notes"],
       ...companies.map((c) => [
         c.name, c.org_number ?? "", STATUS_META[c.status].label,
         (c.phones ?? []).join("; "), c.website ?? "", c.contact_person ?? "",
         c.trucks_info ?? "", c.last_contact ?? "", (c.notes ?? "").replace(/\n/g, " "),
       ]),
-    ];
-    const csv = rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
-    const blob = new Blob([csv], { type: "text/csv" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url; a.download = `companies-${Date.now()}.csv`; a.click();
-    URL.revokeObjectURL(url);
+    ]);
   }
 
   async function clearAll() {

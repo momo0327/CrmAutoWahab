@@ -1,14 +1,19 @@
-import { useEffect, useState, useContext, useRef } from "react";
-import { X, Loader2, RefreshCw, ExternalLink, Trash2, Calendar as CalendarIcon, Plus, PhoneCall, Copy, Check, ChevronDown, Mail, Send } from "lucide-react";
+import { useEffect, useState, useContext } from "react";
+import { X, Loader2, RefreshCw, ExternalLink, Trash2, Calendar as CalendarIcon, Plus, PhoneCall, Check, ChevronDown, Mail, Send } from "lucide-react";
 import { EmailComposer } from "./EmailComposer";
 import { getCompanyEmailLogsFn } from "@/lib/email.functions";
 import { supabase } from "@/integrations/supabase/client";
 import { useServerFn } from "@tanstack/react-start";
 import { researchCompanyFn } from "@/lib/research.functions";
-import { STATUS_META, STATUS_ORDER, type Company, type CallLog, type Status } from "@/lib/companies";
+import { STATUS_META, STATUS_ORDER, updateCustomStatus, updateStatus, type Company, type CallLog, type Status } from "@/lib/companies";
+import { isAnswered, isNotAnswered } from "@/lib/call-status";
+import { CopyButton } from "@/components/CopyButton";
+import { NotesField } from "@/components/NotesField";
+import { useCompanyNotes } from "@/lib/useCompanyNotes";
 import { useCustomStatuses, STATUS_COLORS, type CustomStatus } from "@/lib/custom-statuses";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PhoneButtons } from "./PhoneButtons";
+import { TitlePicker } from "./TitlePicker";
 import { VehiclesTable, type Vehicle } from "./VehiclesTable";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -22,7 +27,22 @@ import {
 import { toast } from "sonner";
 import { SoftphoneContext } from "@/components/softphone/SoftphoneProvider";
 
-export function CompanyDrawer({ company: initial, onClose, onCompanyChange, onCompanyDeleted, readOnly = false }: { company: Company; onClose: () => void; onCompanyChange?: (company: Company) => void; onCompanyDeleted?: (id: string) => void; readOnly?: boolean }) {
+type Props = {
+  company: Company;
+  onClose: () => void;
+  onCompanyChange?: (company: Company) => void;
+  onCompanyDeleted?: (id: string) => void;
+  readOnly?: boolean;
+};
+
+const message = (e: unknown) => (e as { message?: string }).message ?? "Something went wrong";
+
+/** Keyed by company, so nothing typed for one company can end up on another. */
+export function CompanyDrawer(props: Props) {
+  return <CompanyDrawerContent key={props.company.id} {...props} />;
+}
+
+function CompanyDrawerContent({ company: initial, onClose, onCompanyChange, onCompanyDeleted, readOnly = false }: Props) {
   const [company, setCompany] = useState<Company>(initial);
   const [calls, setCalls] = useState<CallLog[]>([]);
   const [detailsLoading, setDetailsLoading] = useState(true);
@@ -30,7 +50,7 @@ export function CompanyDrawer({ company: initial, onClose, onCompanyChange, onCo
   const [emailsLoading, setEmailsLoading] = useState(true);
   const [schedulesLoading, setSchedulesLoading] = useState(true);
   const [note, setNote] = useState("");
-  const [notes, setNotes] = useState(initial.notes ?? "");
+  const { notes, setNotes, save: storeNotes } = useCompanyNotes(company, applyRow);
   const [researching, setResearching] = useState(false);
   const [schedules, setSchedules] = useState<ScheduledCall[]>([]);
   const [schedDate, setSchedDate] = useState<Date | undefined>(new Date());
@@ -42,7 +62,6 @@ export function CompanyDrawer({ company: initial, onClose, onCompanyChange, onCo
   const [savingPhone, setSavingPhone] = useState(false);
   const [email, setEmail] = useState(initial.email ?? "");
   const [savingEmail, setSavingEmail] = useState(false);
-  const [emailSaved, setEmailSaved] = useState(false);
   const [emailFocused, setEmailFocused] = useState(false);
   const [contactPerson, setContactPerson] = useState(initial.contact_person ?? "");
   const [contactFocused, setContactFocused] = useState(false);
@@ -59,19 +78,29 @@ export function CompanyDrawer({ company: initial, onClose, onCompanyChange, onCo
   const [newStatusLabel, setNewStatusLabel] = useState("");
   const [newStatusColor, setNewStatusColor] = useState(STATUS_COLORS[0].value);
 
-  // Sync when parent passes a different company (e.g. realtime update arrived).
+  function applyRow(row: Company) {
+    setCompany(row);
+    onCompanyChange?.(row);
+  }
+
+  // Fetch the full row (including research_raw), since the list query omits it.
   useEffect(() => {
-    setCompany(initial);
-    setNotes(initial.notes ?? "");
-    setContactPerson(initial.contact_person ?? "");
-    // Fetch full row (including research_raw) since the list query omits it.
-    setDetailsLoading(true);
+    let cancelled = false;
     supabase.from("companies").select("*").eq("id", initial.id).single().then(({ data }) => {
+      if (cancelled) return;
       setDetailsLoading(false);
-      if (data) setCompany(data as Company);
+      if (!data) return;
+      setCompany(data);
+      setContactPerson(data.contact_person ?? "");
+      setEmail(data.email ?? "");
     });
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    return () => { cancelled = true; };
   }, [initial.id]);
+
+  // Notes written in the call window arrive through the company list.
+  useEffect(() => {
+    setCompany((c) => ({ ...c, notes: initial.notes }));
+  }, [initial.notes]);
 
   useEffect(() => {
     setCallsLoading(true);
@@ -80,7 +109,8 @@ export function CompanyDrawer({ company: initial, onClose, onCompanyChange, onCo
       .select("*")
       .eq("company_id", company.id)
       .order("created_at", { ascending: false })
-      .then(({ data }) => {
+      .then(({ data, error }) => {
+        if (error) toast.error(`Could not load the call log: ${error.message}`);
         setCalls(data ?? []);
         setCallsLoading(false);
       });
@@ -92,7 +122,8 @@ export function CompanyDrawer({ company: initial, onClose, onCompanyChange, onCo
       .catch(() => {})
       .finally(() => setEmailsLoading(false));
   }
-  useEffect(() => { setEmailLogs([]); setEmailsLoading(true); refreshEmailLogs(); }, [company.id]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { refreshEmailLogs(); }, [company.id]);
 
   async function refreshSchedules() {
     try {
@@ -110,11 +141,20 @@ export function CompanyDrawer({ company: initial, onClose, onCompanyChange, onCo
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [company.id]);
 
+  async function changeSchedule(action: () => Promise<void>) {
+    try {
+      await action();
+    } catch (e) {
+      toast.error(message(e));
+    }
+    await refreshSchedules();
+  }
+
   async function addSchedule() {
-    if (!schedDate) return toast.error("Pick a date");
+    if (!schedDate || !schedTime) return toast.error("Pick a date and time");
     const [hh, mm] = schedTime.split(":").map(Number);
     const dt = new Date(schedDate);
-    dt.setHours(hh || 9, mm || 0, 0, 0);
+    dt.setHours(hh ?? 9, mm ?? 0, 0, 0);
     try {
       await createSchedule({
         company_id: company.id,
@@ -131,12 +171,10 @@ export function CompanyDrawer({ company: initial, onClose, onCompanyChange, onCo
   }
 
   async function refetchCompany() {
-    const { data } = await supabase.from("companies").select("*").eq("id", company.id).single();
-    if (data) {
-      const row = data as Company;
-      setCompany(row);
-      onCompanyChange?.(row);
-    }
+    const { data, error } = await supabase.from("companies").select("*").eq("id", company.id).single();
+    if (error) return toast.error(error.message);
+    applyRow(data);
+    setContactPerson(data.contact_person ?? "");
   }
 
   async function doResearch() {
@@ -154,44 +192,66 @@ export function CompanyDrawer({ company: initial, onClose, onCompanyChange, onCo
     }
   }
 
-  async function logStatusCall(note: string) {
-    const { data: u } = await supabase.auth.getUser();
-    if (!u.user) return;
-    const { error } = await supabase.from("call_logs").insert({
-      company_id: company.id,
-      user_id: u.user.id,
-      outcome: "status_change",
-      note,
-    });
-    if (error) console.error("[logStatusCall]", error.message, error.details);
-  }
-
   async function changeStatus(status: Status) {
-    const { data, error } = await supabase
-      .from("companies")
-      .update({ status, custom_status_id: null, last_contact: new Date().toISOString() })
-      .eq("id", company.id)
-      .select()
-      .single();
+    const { data, error } = await updateStatus(company.id, status);
     if (error) return toast.error(error.message);
-    const row = data as Company;
-    setCompany(row);
-    onCompanyChange?.(row);
-    await logStatusCall(`Status changed to ${STATUS_META[status].label}`);
+    applyRow(data);
   }
 
   async function changeCustomStatus(cs: CustomStatus) {
+    const { data, error } = await updateCustomStatus(company.id, cs);
+    if (error) return toast.error(error.message);
+    applyRow(data);
+  }
+
+  async function addPhone(number: string) {
+    const phone = number.trim();
+    if (!phone || savingPhone) return false;
+    if (company.phones.includes(phone)) {
+      toast.info("That number is already saved");
+      return false;
+    }
+    setSavingPhone(true);
     const { data, error } = await supabase
       .from("companies")
-      .update({ custom_status_id: cs.id, last_contact: new Date().toISOString() })
+      .update({ phones: [...company.phones, phone] })
       .eq("id", company.id)
       .select()
       .single();
+    setSavingPhone(false);
+    if (error) {
+      toast.error(error.message);
+      return false;
+    }
+    applyRow(data);
+    toast.success("Number saved");
+    return true;
+  }
+
+  async function saveNewPhone() {
+    if (await addPhone(newPhone)) {
+      setNewPhone("");
+      setAddingPhone(false);
+    }
+  }
+
+  async function saveEmail() {
+    setEmailFocused(false);
+    const next = email.trim() || null;
+    if (next === (company.email ?? null)) return;
+    setSavingEmail(true);
+    const { error } = await supabase.from("companies").update({ email: next }).eq("id", company.id);
+    setSavingEmail(false);
     if (error) return toast.error(error.message);
-    const row = data as Company;
-    setCompany(row);
-    onCompanyChange?.(row);
-    await logStatusCall(`Status changed to ${cs.label}`);
+    applyRow({ ...company, email: next });
+    toast.success("Email saved");
+  }
+
+  function dial() {
+    const number = dialNumber.trim();
+    if (!number) return;
+    softphone?.startCall({ number, contactName: company.name, companyId: company.id });
+    setDialNumber("");
   }
 
   async function saveContactPerson() {
@@ -202,27 +262,16 @@ export function CompanyDrawer({ company: initial, onClose, onCompanyChange, onCo
     const { data, error } = await supabase.from("companies").update({ contact_person: trimmed || null }).eq("id", company.id).select().single();
     setSavingContact(false);
     if (error) return toast.error(error.message);
-    const row = data as Company;
-    setCompany(row);
-    onCompanyChange?.(row);
+    applyRow(data);
     toast.success("Kontaktperson sparad");
   }
 
   async function saveNotes() {
-    const saved = company.notes ?? "";
-    if (notes === saved) return;
-    const stamp = new Date().toLocaleString("sv-SE", {
-      year: "numeric", month: "2-digit", day: "2-digit",
-      hour: "2-digit", minute: "2-digit",
-    }).replace("T", " ");
-    const stamped = `[${stamp}]\n${notes}`;
-    const { data, error } = await supabase.from("companies").update({ notes: stamped }).eq("id", company.id).select().single();
-    if (error) return toast.error(error.message);
-    const row = data as Company;
-    setNotes(stamped);
-    setCompany(row);
-    onCompanyChange?.(row);
-    toast.success("Notes saved");
+    try {
+      if (await storeNotes()) toast.success("Notes saved");
+    } catch (e) {
+      toast.error(message(e));
+    }
   }
 
   async function addCall() {
@@ -243,11 +292,7 @@ export function CompanyDrawer({ company: initial, onClose, onCompanyChange, onCo
       .eq("id", company.id)
       .select()
       .single();
-    if (updated) {
-      const row = updated as Company;
-      setCompany(row);
-      onCompanyChange?.(row);
-    }
+    if (updated) applyRow(updated);
   }
 
   async function deleteCompany() {
@@ -270,11 +315,11 @@ export function CompanyDrawer({ company: initial, onClose, onCompanyChange, onCo
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
               <h3 className="font-display text-xl truncate">{company.name}</h3>
-              <QuickCopy value={company.name} />
+              <CopyButton size="sm" text={company.name} />
             </div>
             <div className="flex items-center gap-1.5">
               <p className="text-xs text-muted-foreground">Org: {company.org_number ?? "—"}</p>
-              {company.org_number && <QuickCopy value={company.org_number} />}
+              {company.org_number && <CopyButton size="sm" text={company.org_number} />}
             </div>
           </div>
           <div className="flex items-center gap-1">
@@ -320,35 +365,16 @@ export function CompanyDrawer({ company: initial, onClose, onCompanyChange, onCo
                       autoFocus
                       value={newPhone}
                       onChange={(e) => setNewPhone(e.target.value)}
-                      onKeyDown={async (e) => {
+                      onKeyDown={(e) => {
                         if (e.key === "Escape") { setAddingPhone(false); setNewPhone(""); }
-                        if (e.key === "Enter" && newPhone.trim()) {
-                          setSavingPhone(true);
-                          const phones = [...(company.phones ?? []), newPhone.trim()];
-                          const { error } = await supabase.from("companies").update({ phones }).eq("id", company.id);
-                          setSavingPhone(false);
-                          if (error) return toast.error(error.message);
-                          const updated = { ...company, phones };
-                          setCompany(updated); onCompanyChange?.(updated);
-                          setNewPhone(""); setAddingPhone(false);
-                        }
+                        if (e.key === "Enter") void saveNewPhone();
                       }}
                       placeholder="+46 70 000 00 00"
                       className="flex-1 px-2.5 py-1.5 text-xs border rounded-md bg-background focus:outline-none focus:ring-2 focus:ring-ring"
                     />
                     <button
                       disabled={!newPhone.trim() || savingPhone}
-                      onClick={async () => {
-                        if (!newPhone.trim()) return;
-                        setSavingPhone(true);
-                        const phones = [...(company.phones ?? []), newPhone.trim()];
-                        const { error } = await supabase.from("companies").update({ phones }).eq("id", company.id);
-                        setSavingPhone(false);
-                        if (error) return toast.error(error.message);
-                        const updated = { ...company, phones };
-                        setCompany(updated); onCompanyChange?.(updated);
-                        setNewPhone(""); setAddingPhone(false);
-                      }}
+                      onClick={saveNewPhone}
                       className="px-2.5 py-1.5 rounded-md border bg-background text-xs font-medium hover:bg-muted disabled:opacity-40 transition-colors"
                     >
                       {savingPhone ? <Loader2 className="size-3.5 animate-spin" /> : "Save"}
@@ -370,15 +396,13 @@ export function CompanyDrawer({ company: initial, onClose, onCompanyChange, onCo
                 <input
                   value={dialNumber}
                   onChange={(e) => setDialNumber(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && dialNumber.trim()) { softphone.startCall({ number: dialNumber.trim(), contactName: company.name, companyId: company.id }); setDialNumber(""); }
-                  }}
+                  onKeyDown={(e) => { if (e.key === "Enter") dial(); }}
                   placeholder="+46 70 000 00 00"
                   className="w-56 px-2.5 py-1.5 text-xs border rounded-md bg-background focus:outline-none focus:ring-2 focus:ring-ring"
                 />
                 <button
                   disabled={!dialNumber.trim()}
-                  onClick={() => { softphone.startCall({ number: dialNumber.trim(), contactName: company.name, companyId: company.id }); setDialNumber(""); }}
+                  onClick={dial}
                   className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border bg-background text-xs font-medium hover:bg-muted disabled:opacity-40 transition-colors"
                 >
                   <PhoneCall className="size-3.5" /> Call
@@ -386,17 +410,7 @@ export function CompanyDrawer({ company: initial, onClose, onCompanyChange, onCo
                 {!readOnly && (
                   <button
                     disabled={!dialNumber.trim() || savingPhone}
-                    onClick={async () => {
-                      if (!dialNumber.trim()) return;
-                      setSavingPhone(true);
-                      const phones = [...(company.phones ?? []), dialNumber.trim()];
-                      const { error } = await supabase.from("companies").update({ phones }).eq("id", company.id);
-                      setSavingPhone(false);
-                      if (error) return toast.error(error.message);
-                      const updated = { ...company, phones };
-                      setCompany(updated); onCompanyChange?.(updated);
-                      toast.success("Number saved");
-                    }}
+                    onClick={() => addPhone(dialNumber)}
                     className="px-2.5 py-1.5 rounded-md border bg-background text-xs font-medium hover:bg-muted disabled:opacity-40 transition-colors"
                   >
                     {savingPhone ? <Loader2 className="size-3.5 animate-spin" /> : "Save"}
@@ -417,7 +431,7 @@ export function CompanyDrawer({ company: initial, onClose, onCompanyChange, onCo
                   >
                     {email}
                   </span>
-                  <QuickCopy value={email.trim()} />
+                  <CopyButton size="sm" text={email.trim()} />
                   <button
                     onClick={() => setShowEmailComposer(true)}
                     className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-primary text-primary-foreground text-xs hover:opacity-90 ml-1"
@@ -433,21 +447,10 @@ export function CompanyDrawer({ company: initial, onClose, onCompanyChange, onCo
                       autoFocus={emailFocused}
                       type="email"
                       value={email}
-                      onChange={(e) => { setEmail(e.target.value); setEmailSaved(false); }}
+                      onChange={(e) => setEmail(e.target.value)}
                       onFocus={() => setEmailFocused(true)}
-                      onBlur={async () => {
-                        setEmailFocused(false);
-                        if (email === (company.email ?? "")) return;
-                        setSavingEmail(true);
-                        const { error } = await supabase.from("companies").update({ email: email.trim() || null }).eq("id", company.id);
-                        setSavingEmail(false);
-                        if (error) return toast.error(error.message);
-                        const updated = { ...company, email: email.trim() || null };
-                        setCompany(updated); onCompanyChange?.(updated);
-                        toast.success("Email saved");
-                        setEmailSaved(true);
-                        setTimeout(() => setEmailSaved(false), 2000);
-                      }}
+                      onBlur={saveEmail}
+                      onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
                       readOnly={readOnly}
                       placeholder="Email address"
                       className="w-full pl-8 pr-2.5 py-1.5 text-xs border rounded-md bg-background focus:outline-none focus:ring-2 focus:ring-ring"
@@ -592,7 +595,10 @@ export function CompanyDrawer({ company: initial, onClose, onCompanyChange, onCo
                                   {active && <Check className="size-3.5 text-primary shrink-0" />}
                                 </button>
                                 <button
-                                  onClick={() => deleteCustomStatus(cs.id)}
+                                  onClick={() => {
+                                    if (!confirm(`Delete the status "${cs.label}"? Companies using it go back to their default status.`)) return;
+                                    deleteCustomStatus(cs.id).catch((e) => toast.error(message(e)));
+                                  }}
                                   className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-opacity"
                                 >
                                   <Trash2 className="size-3.5" />
@@ -672,7 +678,16 @@ export function CompanyDrawer({ company: initial, onClose, onCompanyChange, onCo
 
           <section className="space-y-2">
             <h4 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">Notes</h4>
-            <NotesField value={notes} onChange={setNotes} onBlur={readOnly ? undefined : saveNotes} readOnly={readOnly} />
+            <NotesField
+              value={notes}
+              onChange={setNotes}
+              onBlur={readOnly ? undefined : saveNotes}
+              readOnly={readOnly}
+              placeholder={readOnly ? "No notes" : "Internal notes…"}
+              className="min-h-[80px]"
+              rows={5}
+              stampClassName="text-muted-foreground/50"
+            />
           </section>
 
           <section className="space-y-3">
@@ -688,7 +703,7 @@ export function CompanyDrawer({ company: initial, onClose, onCompanyChange, onCo
                     placeholder="Title (e.g. Follow-up call)"
                     className="flex-1 px-3 py-2 rounded-md border bg-background text-sm"
                   />
-                  <AutoAnswerPicker onSelect={setSchedTitle} />
+                  <TitlePicker onSelect={setSchedTitle} icon={Plus} className="size-8" />
                 </div>
                 <div className="flex gap-2">
                   <Popover>
@@ -750,16 +765,14 @@ export function CompanyDrawer({ company: initial, onClose, onCompanyChange, onCo
                     {!readOnly && (
                       <>
                         <button
-                          onClick={async () => { await toggleScheduleDone(s.id, !s.done); refreshSchedules(); }}
+                          onClick={() => changeSchedule(() => toggleScheduleDone(s.id, !s.done))}
                           className="text-xs px-2 py-1 rounded border hover:bg-muted"
                         >
                           {s.done ? "Undo" : "Done"}
                         </button>
                         <button
-                          onClick={async () => {
-                            if (!confirm("Delete this scheduled call?")) return;
-                            await deleteSchedule(s.id);
-                            refreshSchedules();
+                          onClick={() => {
+                            if (confirm("Delete this scheduled call?")) void changeSchedule(() => deleteSchedule(s.id));
                           }}
                           className="size-7 inline-flex items-center justify-center rounded border hover:bg-destructive/10 text-destructive"
                         >
@@ -825,12 +838,13 @@ export function CompanyDrawer({ company: initial, onClose, onCompanyChange, onCo
             <ul className="space-y-2">
               {callsLoading && [0, 1, 2].map((i) => <li key={i}><Skeleton className="h-14 w-full" /></li>)}
               {!callsLoading && calls.map((c) => {
-                const answered = c.status === "answered" || c.status === "success" || (c.duration ?? 0) > 0;
-                const notAnswered = !answered && ["no-answer", "noanswer", "missed", "failed", "busy"].includes(c.status ?? "");
+                const isStatusChange = c.outcome === "status_change";
+                const answered = isAnswered(c);
+                const notAnswered = isNotAnswered(c);
                 async function setOutcome(next: "answered" | "no-answer") {
                   const { data, error } = await supabase
                     .from("call_logs")
-                    .update({ status: next })
+                    .update({ status: next, outcome: next })
                     .eq("id", c.id)
                     .select()
                     .single();
@@ -843,11 +857,11 @@ export function CompanyDrawer({ company: initial, onClose, onCompanyChange, onCo
                     <div className="text-xs text-muted-foreground flex flex-wrap items-center gap-2 mt-0.5">
                       <span>{new Date(c.created_at).toLocaleString()}</span>
                       <span className={`uppercase tracking-wide ${notAnswered ? "text-destructive" : answered ? "text-success" : ""}`}>
-                        · {answered ? "answered" : notAnswered ? "not answered" : (c.status ?? "pending")}
+                        · {answered ? "answered" : notAnswered ? "not answered" : isStatusChange ? "status change" : (c.status ?? "pending")}
                       </span>
                       {typeof c.duration === "number" && c.duration > 0 && <span>· {c.duration}s</span>}
                     </div>
-                    {!readOnly && (
+                    {!readOnly && !isStatusChange && (
                       <div className="flex gap-1.5 mt-1.5">
                         <button
                           onClick={() => setOutcome("answered")}
@@ -884,178 +898,5 @@ export function CompanyDrawer({ company: initial, onClose, onCompanyChange, onCo
         />
       )}
     </div>
-  );
-}
-
-const STAMP_RE = /^(\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}\])$/m;
-
-function NotesField({
-  value,
-  onChange,
-  onBlur,
-  readOnly,
-}: {
-  value: string;
-  onChange: (v: string) => void;
-  onBlur?: () => void;
-  readOnly: boolean;
-}) {
-  const [editing, setEditing] = useState(false);
-
-  if (editing || readOnly) {
-    return (
-      <textarea
-        autoFocus={editing}
-        value={value}
-        readOnly={readOnly}
-        onChange={(e) => onChange(e.target.value)}
-        onBlur={() => { setEditing(false); onBlur?.(); }}
-        rows={5}
-        className="w-full px-3 py-2 rounded-md border bg-background text-sm resize-none focus:outline-none focus:ring-1 focus:ring-ring"
-        placeholder={readOnly ? "No notes" : "Internal notes…"}
-      />
-    );
-  }
-
-  if (!value) {
-    return (
-      <div
-        onClick={() => setEditing(true)}
-        className="w-full px-3 py-2 rounded-md border bg-background text-sm text-muted-foreground cursor-text min-h-[80px]"
-      >
-        Internal notes…
-      </div>
-    );
-  }
-
-  // Render with faded timestamps
-  const lines = value.split("\n");
-  return (
-    <div
-      onClick={() => setEditing(true)}
-      className="w-full px-3 py-2 rounded-md border bg-background text-sm cursor-text whitespace-pre-wrap min-h-[80px] leading-relaxed"
-    >
-      {lines.map((line, i) => (
-        STAMP_RE.test(line)
-          ? <span key={i} className="text-muted-foreground/50 text-xs">{line}{"\n"}</span>
-          : <span key={i}>{line}{i < lines.length - 1 ? "\n" : ""}</span>
-      ))}
-    </div>
-  );
-}
-
-const AUTO_ANSWERS_KEY = "schedule_auto_answers";
-const DEFAULT_ANSWERS = ["Follow-up call", "Återkoppla", "Prisförfrågan", "Boka möte"];
-
-function loadAutoAnswers(): string[] {
-  try {
-    const raw = localStorage.getItem(AUTO_ANSWERS_KEY);
-    if (raw) return JSON.parse(raw) as string[];
-  } catch {}
-  return DEFAULT_ANSWERS;
-}
-
-function saveAutoAnswers(list: string[]) {
-  localStorage.setItem(AUTO_ANSWERS_KEY, JSON.stringify(list));
-}
-
-function AutoAnswerPicker({ onSelect }: { onSelect: (v: string) => void }) {
-  const [open, setOpen] = useState(false);
-  const [answers, setAnswers] = useState<string[]>(loadAutoAnswers);
-  const [newAnswer, setNewAnswer] = useState("");
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  function pick(a: string) {
-    onSelect(a);
-    setOpen(false);
-  }
-
-  function add() {
-    const trimmed = newAnswer.trim();
-    if (!trimmed || answers.includes(trimmed)) return;
-    const updated = [...answers, trimmed];
-    setAnswers(updated);
-    saveAutoAnswers(updated);
-    setNewAnswer("");
-    onSelect(trimmed);
-    setOpen(false);
-  }
-
-  function remove(a: string, e: React.MouseEvent) {
-    e.stopPropagation();
-    const updated = answers.filter((x) => x !== a);
-    setAnswers(updated);
-    saveAutoAnswers(updated);
-  }
-
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <button
-          type="button"
-          title="Quick titles"
-          className="shrink-0 size-8 inline-flex items-center justify-center rounded-md border bg-background hover:bg-muted transition-colors"
-        >
-          <Plus className="size-3.5" />
-        </button>
-      </PopoverTrigger>
-      <PopoverContent align="end" className="w-64 p-2 space-y-2">
-        <p className="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground px-1">Quick titles</p>
-        <ul className="space-y-0.5">
-          {answers.map((a) => (
-            <li key={a}>
-              <button
-                type="button"
-                onClick={() => pick(a)}
-                className="group w-full flex items-center justify-between gap-2 text-sm px-2 py-1.5 rounded-md hover:bg-muted text-left"
-              >
-                <span className="truncate">{a}</span>
-                <span
-                  role="button"
-                  onClick={(e) => remove(a, e)}
-                  className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-opacity shrink-0"
-                >
-                  <Trash2 className="size-3" />
-                </span>
-              </button>
-            </li>
-          ))}
-          {answers.length === 0 && (
-            <li className="text-xs text-muted-foreground italic px-2 py-1">No saved titles yet.</li>
-          )}
-        </ul>
-        <div className="flex gap-1.5 pt-1 border-t">
-          <input
-            ref={inputRef}
-            value={newAnswer}
-            onChange={(e) => setNewAnswer(e.target.value)}
-            onKeyDown={(e) => { if (e.key === "Enter") add(); }}
-            placeholder="New title…"
-            className="flex-1 px-2 py-1 text-xs rounded-md border bg-background"
-          />
-          <button
-            type="button"
-            onClick={add}
-            disabled={!newAnswer.trim()}
-            className="px-2 py-1 text-xs rounded-md bg-primary text-primary-foreground hover:opacity-90 disabled:opacity-40"
-          >
-            Save
-          </button>
-        </div>
-      </PopoverContent>
-    </Popover>
-  );
-}
-
-function QuickCopy({ value }: { value: string }) {
-  const [copied, setCopied] = useState(false);
-  return (
-    <button
-      onClick={() => { navigator.clipboard.writeText(value); setCopied(true); setTimeout(() => setCopied(false), 1500); }}
-      className="shrink-0 p-0.5 rounded text-muted-foreground hover:text-foreground transition-colors"
-      title="Copy"
-    >
-      {copied ? <Check className="size-3" /> : <Copy className="size-3" />}
-    </button>
   );
 }

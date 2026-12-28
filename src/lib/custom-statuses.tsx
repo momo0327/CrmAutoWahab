@@ -21,11 +21,12 @@ export function CustomStatusesProvider({ children }: { children: ReactNode }) {
   const [customStatuses, setCustomStatuses] = useState<CustomStatus[]>([]);
 
   const load = useCallback(async () => {
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("custom_statuses")
       .select("*")
       .order("created_at", { ascending: true });
-    if (data) setCustomStatuses(data as CustomStatus[]);
+    if (error) console.error("Could not load custom statuses", error);
+    else setCustomStatuses(data);
   }, []);
 
   useEffect(() => { load(); }, [load]);
@@ -45,7 +46,8 @@ export function CustomStatusesProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const deleteCustomStatus = useCallback(async (id: string) => {
-    await supabase.from("custom_statuses").delete().eq("id", id);
+    const { error } = await supabase.from("custom_statuses").delete().eq("id", id);
+    if (error) throw error;
     setCustomStatuses((prev) => prev.filter((s) => s.id !== id));
   }, []);
 

@@ -1,124 +1,49 @@
 import { useState } from "react";
-import * as XLSX from "xlsx";
-import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
+import { findNewCompanies, importCompanies, parseExcelBlob, type ParsedRow } from "@/lib/document-import";
 import { toast } from "sonner";
 import { Upload, X, Loader2 } from "lucide-react";
 
-type Row = { name: string; org_number: string | null };
-
-const NAME_KEYS = ["namn", "name", "company", "företag", "foretag", "company name"];
-const ORG_KEYS = ["organisationsnr", "orgnr", "org number", "org_number", "organisationsnummer", "org no", "org"];
-
-function normalizeOrg(s: string | null | undefined): string | null {
-  if (!s) return null;
-  const digits = String(s).replace(/\D/g, "");
-  if (!digits) return null;
-  // Format Swedish org numbers as XXXXXX-XXXX when 10 digits
-  if (digits.length === 10) return `${digits.slice(0, 6)}-${digits.slice(6)}`;
-  return digits;
-}
-
-function pickColumns(headerRow: any[]): { nameIdx: number; orgIdx: number } {
-  const norm = headerRow.map((h) => String(h ?? "").trim().toLowerCase());
-  const findIdx = (keys: string[]) => norm.findIndex((h) => keys.some((k) => h === k || h.includes(k)));
-  return { nameIdx: findIdx(NAME_KEYS), orgIdx: findIdx(ORG_KEYS) };
-}
-
 export function ImportDialog({ onClose, onImported }: { onClose: () => void; onImported: () => void }) {
   const { user } = useAuth();
-  const [rows, setRows] = useState<Row[]>([]);
+  const [rows, setRows] = useState<ParsedRow[]>([]);
   const [skippedCount, setSkippedCount] = useState(0);
   const [fileName, setFileName] = useState("");
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
 
   async function handleFile(file: File) {
+    if (!user) return;
     setFileName(file.name);
     setRows([]);
     setSkippedCount(0);
-    const buf = await file.arrayBuffer();
-    const wb = XLSX.read(buf);
-
-    const collected: Row[] = [];
-    for (const sheetName of wb.SheetNames) {
-      const ws = wb.Sheets[sheetName];
-      const aoa: any[][] = XLSX.utils.sheet_to_json(ws, { header: 1, blankrows: false });
-      if (!aoa.length) continue;
-      const { nameIdx, orgIdx } = pickColumns(aoa[0] ?? []);
-      if (nameIdx === -1) continue;
-      for (let i = 1; i < aoa.length; i++) {
-        const r = aoa[i];
-        if (!r) continue;
-        const rawName = r[nameIdx];
-        if (rawName == null || String(rawName).trim() === "") continue;
-        const name = String(rawName).trim();
-        const org = orgIdx !== -1 ? normalizeOrg(r[orgIdx] != null ? String(r[orgIdx]) : null) : null;
-        if (!org) continue;
-        const firstDigit = org.replace(/\D/g, "")[0];
-        if (!firstDigit || !["2", "3", "5"].includes(firstDigit)) continue;
-        collected.push({ name, org_number: org });
+    try {
+      const found = await parseExcelBlob(file);
+      if (!found.length) {
+        toast.error("No companies found in this file. It needs a 'Namn' and an 'Organisationsnr' column.");
+        return;
       }
+      const fresh = await findNewCompanies(user.id, found);
+      setSkippedCount(found.length - fresh.length);
+      setRows(fresh);
+    } catch (e) {
+      toast.error(`Could not read the file: ${(e as { message?: string }).message ?? "unknown error"}`);
     }
-
-    // Dedupe within the file by org_number
-    const seen = new Set<string>();
-    const unique: Row[] = [];
-    for (const r of collected) {
-      const key = (r.org_number || r.name).toLowerCase();
-      if (seen.has(key)) continue;
-      seen.add(key);
-      unique.push(r);
-    }
-
-    // Fetch all existing org numbers for this user so we can skip duplicates
-    const existingOrgs = new Set<string>();
-    if (user) {
-      let from = 0;
-      const PAGE = 1000;
-      for (;;) {
-        const { data } = await supabase
-          .from("companies")
-          .select("org_number")
-          .eq("user_id", user.id)
-          .not("org_number", "is", null)
-          .range(from, from + PAGE - 1);
-        if (!data || data.length === 0) break;
-        for (const c of data) if (c.org_number) existingOrgs.add(c.org_number.toLowerCase());
-        if (data.length < PAGE) break;
-        from += PAGE;
-      }
-    }
-
-    const fresh = unique.filter((r) => !r.org_number || !existingOrgs.has(r.org_number.toLowerCase()));
-    setSkippedCount(unique.length - fresh.length);
-    setRows(fresh);
-    if (!unique.length) toast.error("Couldn't find a 'Namn' column in the file.");
   }
 
   async function importNow() {
     if (!user || !rows.length) return;
     setBusy(true);
     try {
-      // Insert in batches of 500 to avoid request-size / timeout issues on
-      // large imports (2000+ rows).
-      const BATCH = 500;
-      let insertedCount = 0;
-      for (let i = 0; i < rows.length; i += BATCH) {
-        const slice = rows.slice(i, i + BATCH).map((r) => ({ ...r, user_id: user.id }));
-        const { data, error } = await supabase.from("companies").insert(slice).select("id");
-        if (error) {
-          toast.error(error.message);
-          return;
-        }
-        insertedCount += data?.length ?? 0;
-        setProgress({ done: insertedCount, total: rows.length });
-      }
+      const { inserted } = await importCompanies(user.id, rows, (done, total) => setProgress({ done, total }));
       toast.success(
-        `Imported ${insertedCount} companies. Use "Research all" on the Companies page when you're ready — research runs on demand to avoid long waits.`,
+        `Imported ${inserted} companies. Use "Research All" on the Companies page when you're ready.`,
       );
       onImported();
       onClose();
+    } catch (e) {
+      toast.error((e as { message?: string }).message ?? "Import failed");
+      onImported(); // earlier batches may already be saved
     } finally {
       setBusy(false);
       setProgress(null);
@@ -126,7 +51,7 @@ export function ImportDialog({ onClose, onImported }: { onClose: () => void; onI
   }
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" onClick={onClose}>
+    <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" onClick={() => !busy && onClose()}>
       <div
         className="bg-card rounded-lg shadow-xl w-full max-w-2xl p-6 space-y-4"
         onClick={(e) => e.stopPropagation()}
@@ -152,7 +77,11 @@ export function ImportDialog({ onClose, onImported }: { onClose: () => void; onI
             accept=".xlsx,.xls,.csv"
             className="hidden"
             disabled={busy}
-            onChange={(e) => e.target.files?.[0] && handleFile(e.target.files[0])}
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = "";
+              if (file) void handleFile(file);
+            }}
           />
         </label>
 

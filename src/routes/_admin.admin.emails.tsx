@@ -6,6 +6,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { getAllEmailsFn } from "@/lib/admin.functions";
 import { Mail, Search, Download, FileText, FileSpreadsheet } from "lucide-react";
 import * as XLSX from "xlsx";
+import { downloadCsv } from "@/lib/csv";
 
 export const Route = createFileRoute("/_admin/admin/emails")({ component: AdminEmailsPage });
 
@@ -25,7 +26,7 @@ function AdminEmailsPage() {
       .then((data) => setRows(data as EmailRow[]))
       .catch((e: Error) => toast.error(e.message))
       .finally(() => setLoading(false));
-  }, []);
+  }, [fetchEmails]);
 
   const filtered = useMemo(() => {
     if (!q) return rows;
@@ -51,17 +52,7 @@ function AdminEmailsPage() {
   }
 
   function exportCSV() {
-    const data = getSelectedRows();
-    const esc = (s: string) => '"' + s.replace(/"/g, '""') + '"';
-    const lines = [["Company", "Email", "Employee"].map(esc).join(",")];
-    for (const r of data) lines.push([r.name, r.email, r.employee].map(esc).join(","));
-    const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "emails.csv";
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadCsv("emails.csv", [["Company", "Email", "Employee"], ...getSelectedRows().map((r) => [r.name, r.email, r.employee])]);
   }
 
   function exportExcel() {

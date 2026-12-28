@@ -7,24 +7,38 @@ export function NotesField({
   value,
   onChange,
   onBlur,
+  placeholder,
+  className,
+  rows,
+  stampClassName = "text-muted-foreground",
+  readOnly = false,
 }: {
   value: string;
   onChange: (v: string) => void;
-  onBlur: () => void;
+  onBlur?: () => void;
+  placeholder: string;
+  /** Sizing of the box. */
+  className: string;
+  rows?: number;
+  stampClassName?: string;
+  readOnly?: boolean;
 }) {
   const [editing, setEditing] = useState(false);
+  const box = `w-full px-3 py-2 rounded-md border bg-background text-sm ${className}`;
 
-  if (editing) {
+  if (editing || readOnly) {
     return (
       <textarea
-        autoFocus
-        onFocus={(e) => e.target.setSelectionRange(value.length, value.length)}
+        autoFocus={editing}
+        readOnly={readOnly}
+        rows={rows}
+        onFocus={(e) => { if (!readOnly) e.target.setSelectionRange(value.length, value.length); }}
         aria-label="Notes"
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        onBlur={() => { setEditing(false); onBlur(); }}
-        className="w-full h-full min-h-32 px-3 py-2 rounded-md border bg-background text-sm resize-none focus:outline-none focus:ring-1 focus:ring-ring"
-        placeholder="Write what was said on the call"
+        onBlur={() => { setEditing(false); onBlur?.(); }}
+        className={`${box} resize-none focus:outline-none focus:ring-1 focus:ring-ring`}
+        placeholder={placeholder}
       />
     );
   }
@@ -37,9 +51,9 @@ export function NotesField({
         aria-label="Notes"
         onFocus={() => setEditing(true)}
         onClick={() => setEditing(true)}
-        className="w-full h-full min-h-32 px-3 py-2 rounded-md border bg-background text-sm text-muted-foreground cursor-text"
+        className={`${box} text-muted-foreground cursor-text`}
       >
-        Write what was said on the call
+        {placeholder}
       </div>
     );
   }
@@ -52,11 +66,11 @@ export function NotesField({
       aria-label="Notes"
       onFocus={() => setEditing(true)}
       onClick={() => setEditing(true)}
-      className="w-full h-full min-h-32 px-3 py-2 rounded-md border bg-background text-sm cursor-text whitespace-pre-wrap overflow-y-auto leading-relaxed"
+      className={`${box} cursor-text whitespace-pre-wrap overflow-y-auto leading-relaxed`}
     >
       {lines.map((line, i) =>
         STAMP_RE.test(line)
-          ? <span key={i} className="text-muted-foreground text-xs">{line}{"\n"}</span>
+          ? <span key={i} className={`${stampClassName} text-xs`}>{line}{"\n"}</span>
           : <span key={i}>{line}{i < lines.length - 1 ? "\n" : ""}</span>
       )}
     </div>

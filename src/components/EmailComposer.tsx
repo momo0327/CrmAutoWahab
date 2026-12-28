@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useServerFn } from "@tanstack/react-start";
-import { X, Send, Loader2, ChevronDown, Plus, Pencil, Trash2 } from "lucide-react";
+import { X, Send, Loader2, ChevronDown } from "lucide-react";
 import { toast } from "sonner";
 import { sendEmailFn, getEmailTemplatesFn } from "@/lib/email.functions";
 
@@ -45,7 +45,7 @@ export function EmailComposer({ companyId, companyName, contactName, toEmail, on
       .then((r) => setTemplates(r.templates as unknown as Template[]))
       .catch(() => {})
       .finally(() => setTemplatesLoading(false));
-  }, []);
+  }, [getTemplates]);
 
   useEffect(() => {
     function handler(e: MouseEvent) {
@@ -57,8 +57,9 @@ export function EmailComposer({ companyId, companyName, contactName, toEmail, on
 
   function applyTemplate(t: Template) {
     setSelectedTemplate(t);
-    setSubject(t.subject);
-    setBody(t.body.replace(/\{\{name\}\}/g, nameForTemplate));
+    const fill = (text: string) => text.replaceAll("{{name}}", nameForTemplate);
+    setSubject(fill(t.subject));
+    setBody(fill(t.body));
     setShowTemplates(false);
   }
 
@@ -66,21 +67,26 @@ export function EmailComposer({ companyId, companyName, contactName, toEmail, on
     setTouched({ subject: true, body: true });
     if (!subject.trim() || !body.trim()) return;
     setSending(true);
-    const res = await sendEmail({
-      data: {
-        companyId,
-        toEmail,
-        toName: companyName,
-        subject: subject.trim(),
-        body: body.trim(),
-        templateId: selectedTemplate?.id,
-      },
-    });
-    setSending(false);
-    if (!res.ok) return toast.error(res.error ?? "Kunde inte skicka mejl");
-    toast.success("Mejl skickat!");
-    onSent?.();
-    onClose();
+    try {
+      const res = await sendEmail({
+        data: {
+          companyId,
+          toEmail,
+          toName: companyName,
+          subject: subject.trim(),
+          body: body.trim(),
+          templateId: selectedTemplate?.id,
+        },
+      });
+      if (!res.ok) throw new Error(res.error);
+      toast.success("Mejl skickat!");
+      onSent?.();
+      onClose();
+    } catch (e) {
+      toast.error((e as { message?: string }).message ?? "Kunde inte skicka mejl");
+    } finally {
+      setSending(false);
+    }
   }
 
   return (

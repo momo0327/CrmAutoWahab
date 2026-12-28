@@ -32,8 +32,11 @@ export const Route = createFileRoute("/_app/calendar")({
 type View = "month" | "week";
 
 const HOUR_HEIGHT = 56; // px per hour in week view
-const DAY_START = 7; // 07:00
-const DAY_END = 20; // 20:00
+// Normal opening hours. The week view stretches when a call is booked outside them.
+const DAY_START = 7;
+const DAY_END = 20;
+const EVENT_MIN_H = 36;
+const EVENT_GAP = 2;
 
 function CalendarPage() {
   const { companies, upsertCompany, removeCompanies } = useCompanies();
@@ -42,7 +45,7 @@ function CalendarPage() {
   const [loading, setLoading] = useState(true);
   const [view, setView] = useState<View>(dateParam ? "week" : "month");
   const [cursor, setCursor] = useState<Date>(() => {
-    if (dateParam) { const d = new Date(dateParam); if (!isNaN(d.getTime())) return d; }
+    if (dateParam) { const d = new Date(`${dateParam}T00:00`); if (!isNaN(d.getTime())) return d; }
     return new Date();
   });
   const [selectedCompany, setSelectedCompany] = useState<Company | null>(null);
@@ -75,16 +78,35 @@ function CalendarPage() {
     return () => { supabase.removeChannel(ch); };
   }, []);
 
+  async function change(action: () => Promise<void>) {
+    try {
+      await action();
+    } catch (e) {
+      toast.error((e as { message?: string }).message ?? "Something went wrong");
+    }
+    await refresh();
+  }
+
   function navigate(dir: -1 | 1) {
     setCursor((prev) => {
       const d = new Date(prev);
       if (view === "month") {
+        d.setDate(1); // from the 31st, the next month would otherwise be skipped
         d.setMonth(d.getMonth() + dir);
       } else {
         d.setDate(d.getDate() + dir * 7);
       }
       return d;
     });
+  }
+
+  async function openCompany(id: string) {
+    const listed = companies.find((c) => c.id === id);
+    if (listed) return setSelectedCompany(listed);
+    // Archived companies are not in the list.
+    const { data } = await supabase.from("companies").select("*").eq("id", id).maybeSingle();
+    if (data) setSelectedCompany(data);
+    else toast.error("This company no longer exists");
   }
 
   function goToday() { setCursor(new Date()); }
@@ -156,24 +178,18 @@ function CalendarPage() {
             items={items}
             companyById={companyById}
             onDayClick={(d) => { setCursor(d); setView("week"); }}
-            onDelete={async (id) => { await deleteSchedule(id); refresh(); }}
-            onToggle={async (id, done) => { await toggleScheduleDone(id, done); refresh(); }}
-            onCompanyClick={(companyId) => {
-              const c = companies.find((co) => co.id === companyId) ?? null;
-              setSelectedCompany(c);
-            }}
+            onDelete={(id) => change(() => deleteSchedule(id))}
+            onToggle={(id, done) => change(() => toggleScheduleDone(id, done))}
+            onCompanyClick={openCompany}
           />
         ) : (
           <WeekView
             cursor={cursor}
             items={items}
             companyById={companyById}
-            onDelete={async (id) => { await deleteSchedule(id); refresh(); }}
-            onToggle={async (id, done) => { await toggleScheduleDone(id, done); refresh(); }}
-            onCompanyClick={(companyId) => {
-              const c = companies.find((co) => co.id === companyId) ?? null;
-              setSelectedCompany(c);
-            }}
+            onDelete={(id) => change(() => deleteSchedule(id))}
+            onToggle={(id, done) => change(() => toggleScheduleDone(id, done))}
+            onCompanyClick={openCompany}
           />
         )}
       </div>
@@ -182,7 +198,7 @@ function CalendarPage() {
         <CompanyDrawer
           company={companies.find((c) => c.id === selectedCompany.id) ?? selectedCompany}
           onClose={() => setSelectedCompany(null)}
-          onCompanyChange={(c: Company) => { upsertCompany(c); setSelectedCompany(c); }}
+          onCompanyChange={(c: Company) => { upsertCompany(c); setSelectedCompany((open) => (open?.id === c.id ? c : open)); }}
           onCompanyDeleted={(id: string) => { removeCompanies([id]); setSelectedCompany(null); }}
         />
       )}
@@ -341,57 +357,22 @@ function WeekView({
 }) {
   const today = new Date();
   const week = getWeekDays(cursor);
-  const hours = Array.from({ length: DAY_END - DAY_START }, (_, i) => DAY_START + i);
 
-  // Compute per-hour heights based on how many events fall in each slot across all days
-  const MIN_HOUR_H = HOUR_HEIGHT;
-  const EVENT_MIN_H = 36;
-  const EVENT_GAP = 2;
+  const itemsByDay = week.map((day) => items.filter((s) => isSameDay(new Date(s.scheduled_at), day)));
+  const eventHours = itemsByDay.flat().map((s) => new Date(s.scheduled_at).getHours());
+  const dayStart = Math.min(DAY_START, ...eventHours);
+  const dayEnd = Math.max(DAY_END, ...eventHours.map((h) => h + 1));
 
-  const hourHeights = useMemo(() => {
-    const counts = new Map<number, number>();
-    for (const s of items) {
-      const d = new Date(s.scheduled_at);
-      const h = d.getHours();
-      if (h < DAY_START || h >= DAY_END) continue;
-      counts.set(h, Math.max(counts.get(h) ?? 0, 1));
-    }
-    // Count max events per hour across all days
-    for (const day of week) {
-      const dayItems = items.filter((s) => isSameDay(new Date(s.scheduled_at), day));
-      const byHour = new Map<number, number>();
-      for (const s of dayItems) {
-        const h = new Date(s.scheduled_at).getHours();
-        byHour.set(h, (byHour.get(h) ?? 0) + 1);
-      }
-      for (const [h, count] of byHour) {
-        counts.set(h, Math.max(counts.get(h) ?? 0, count));
-      }
-    }
-    return hours.map((h) => {
-      const count = counts.get(h) ?? 0;
-      return Math.max(MIN_HOUR_H, count * (EVENT_MIN_H + EVENT_GAP) + EVENT_GAP + 4);
-    });
-  }, [items, week]);
-
-  // Compute cumulative top offsets per hour
-  const hourTops = useMemo(() => {
-    const tops: number[] = [];
-    let acc = 0;
-    for (const h of hourHeights) { tops.push(acc); acc += h; }
-    return tops;
-  }, [hourHeights]);
-
-  const totalHeight = hourHeights.reduce((a, b) => a + b, 0);
-
-  // Helper: get pixel top for a given fractional hour
-  function hourToTop(hour: number): number {
-    const floorH = Math.floor(hour);
-    const idx = floorH - DAY_START;
-    if (idx < 0) return 0;
-    if (idx >= hourHeights.length) return totalHeight;
-    const frac = hour - floorH;
-    return hourTops[idx] + frac * hourHeights[idx];
+  // Each hour is as tall as its busiest day needs.
+  const slots: HourSlot[] = [];
+  let totalHeight = 0;
+  for (let hour = dayStart; hour < dayEnd; hour++) {
+    const busiest = Math.max(
+      ...itemsByDay.map((list) => list.filter((s) => new Date(s.scheduled_at).getHours() === hour).length),
+    );
+    const height = Math.max(HOUR_HEIGHT, busiest * (EVENT_MIN_H + EVENT_GAP) + EVENT_GAP + 4);
+    slots.push({ hour, top: totalHeight, height });
+    totalHeight += height;
   }
 
   return (
@@ -423,21 +404,20 @@ function WeekView({
         <div className="flex" style={{ minHeight: totalHeight }}>
           {/* Hour labels */}
           <div className="w-14 shrink-0 relative" style={{ height: totalHeight }}>
-            {hours.map((h, i) => (
+            {slots.map(({ hour: h, top }) => (
               <div
                 key={h}
                 className="absolute w-full pr-2 text-right text-[10px] text-muted-foreground"
-                style={{ top: hourTops[i] + 4 }}
+                style={{ top: top + 4 }}
               >
-                {h === 12 ? "12 PM" : h > 12 ? `${h - 12} PM` : `${h} AM`}
+                {h === 0 ? "12 AM" : h === 12 ? "12 PM" : h > 12 ? `${h - 12} PM` : `${h} AM`}
               </div>
             ))}
           </div>
 
           {/* Day columns */}
-          {week.map((day) => {
+          {week.map((day, dayIndex) => {
             const isToday = isSameDay(day, today);
-            const dayItems = items.filter((s) => isSameDay(new Date(s.scheduled_at), day));
 
             return (
               <div
@@ -446,19 +426,19 @@ function WeekView({
                 style={{ height: totalHeight }}
               >
                 {/* Hour lines */}
-                {hours.map((h, i) => (
+                {slots.map(({ hour, top }) => (
                   <div
-                    key={h}
+                    key={hour}
                     className="absolute w-full border-t border-border/40"
-                    style={{ top: hourTops[i] }}
+                    style={{ top }}
                   />
                 ))}
 
                 {/* Current time indicator */}
-                {isToday && <CurrentTimeLine />}
+                {isToday && <CurrentTimeLine slots={slots} />}
 
                 {/* Events — stacked within their expanded hour slot */}
-                {stackEvents(dayItems, hourToTop, hourHeights, hourTops).map(({ schedule: s, top, height }) => (
+                {stackEvents(itemsByDay[dayIndex], slots).map(({ schedule: s, top, height }) => (
                   <WeekEvent
                     key={s.id}
                     schedule={s}
@@ -479,38 +459,21 @@ function WeekView({
   );
 }
 
-// Group events by hour slot, distribute them evenly within that slot's dynamic height
-function stackEvents(
-  events: ScheduledCall[],
-  hourToTop: (hour: number) => number,
-  hourHeights: number[],
-  hourTops: number[],
-): { schedule: ScheduledCall; top: number; height: number }[] {
-  const sorted = [...events].sort((a, b) => new Date(a.scheduled_at).getTime() - new Date(b.scheduled_at).getTime());
+type HourSlot = { hour: number; top: number; height: number };
 
-  const groups = new Map<number, ScheduledCall[]>();
-  for (const s of sorted) {
-    const d = new Date(s.scheduled_at);
-    const h = d.getHours();
-    if (h < DAY_START || h >= DAY_END) continue;
-    if (!groups.has(h)) groups.set(h, []);
-    groups.get(h)!.push(s);
-  }
-
-  const result: { schedule: ScheduledCall; top: number; height: number }[] = [];
-  for (const [h, group] of groups) {
-    const idx = h - DAY_START;
-    const slotH = hourHeights[idx] ?? HOUR_HEIGHT;
-    const slotTop = hourTops[idx] ?? 0;
-    const count = group.length;
-    const gap = 2;
-    const itemH = Math.max(32, Math.floor((slotH - gap) / count) - gap);
-    group.forEach((s, i) => {
-      result.push({ schedule: s, top: slotTop + gap + i * (itemH + gap), height: itemH });
-    });
-  }
-
-  return result;
+/** Stacks the calls of one day inside their hour. */
+function stackEvents(events: ScheduledCall[], slots: HourSlot[]) {
+  return slots.flatMap(({ hour, top, height }) => {
+    const group = events
+      .filter((s) => new Date(s.scheduled_at).getHours() === hour)
+      .sort((a, b) => new Date(a.scheduled_at).getTime() - new Date(b.scheduled_at).getTime());
+    const itemHeight = Math.max(32, Math.floor((height - EVENT_GAP) / group.length) - EVENT_GAP);
+    return group.map((schedule, i) => ({
+      schedule,
+      top: top + EVENT_GAP + i * (itemHeight + EVENT_GAP),
+      height: itemHeight,
+    }));
+  });
 }
 
 function WeekEvent({
@@ -531,11 +494,8 @@ function WeekEvent({
   onCompanyClick: (companyId: string) => void;
 }) {
   const d = new Date(s.scheduled_at);
-  const hour = d.getHours() + d.getMinutes() / 60;
   const company = companyById.get(s.company_id) ?? s.title;
   const time = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-
-  if (hour < DAY_START || hour >= DAY_END) return null;
 
   return (
     <div
@@ -573,15 +533,17 @@ function WeekEvent({
   );
 }
 
-function CurrentTimeLine() {
-  const [top, setTop] = useState(() => computeTimeTop());
+function CurrentTimeLine({ slots }: { slots: HourSlot[] }) {
+  const [now, setNow] = useState(() => new Date());
 
   useEffect(() => {
-    const id = setInterval(() => setTop(computeTimeTop()), 60_000);
+    const id = setInterval(() => setNow(new Date()), 60_000);
     return () => clearInterval(id);
   }, []);
 
-  if (top === null) return null;
+  const slot = slots.find((s) => s.hour === now.getHours());
+  if (!slot) return null;
+  const top = slot.top + (now.getMinutes() / 60) * slot.height;
 
   return (
     <div className="absolute left-0 right-0 z-10 flex items-center pointer-events-none" style={{ top }}>
@@ -589,13 +551,6 @@ function CurrentTimeLine() {
       <div className="flex-1 border-t border-red-500" />
     </div>
   );
-}
-
-function computeTimeTop(): number | null {
-  const now = new Date();
-  const hour = now.getHours() + now.getMinutes() / 60;
-  if (hour < DAY_START || hour >= DAY_END) return null;
-  return (hour - DAY_START) * HOUR_HEIGHT;
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────

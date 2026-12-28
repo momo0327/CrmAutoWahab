@@ -157,13 +157,6 @@ function isRealName(s: string): boolean {
   return true;
 }
 
-function normalizeSwedishName(s: string): string {
-  const m = s.match(/^([A-ZÅÄÖ][a-zåäö\-]+),\s*([A-ZÅÄÖ][a-zåäö\- A-ZÅÄÖ]+)$/);
-  if (m) return `${m[2].trim()} ${m[1].trim()}`;
-  return s;
-}
-
-
 const SKIP_PHRASES = /^(bolagsinformation|bolagsfakta|fordonsinnehav|styrelseledamot|styrelseordf|verkst[äa]llande|kontaktperson|org\.?nummer|e-post|hemsida|adress|telefon|antal|snittl|utdelning|telefonabonnemang)/i;
 
 function extractContactPerson(md: string): string | undefined {
@@ -174,7 +167,7 @@ function extractContactPerson(md: string): string | undefined {
   // Remove the org.nummer line, then scan for first 2+ capitalized word sequence
   // that isn't a known heading or role label.
   const afterOrg = section.replace(/org\.?nummer[^\n]*/i, "");
-  const nameRe = /\b([A-ZÅÄÖ][a-zåäö\-]+(?:\s+[A-ZÅÄÖ][a-zåäö\-]+)+)/g;
+  const nameRe = /\b([A-ZÅÄÖ][a-zåäö-]+(?:\s+[A-ZÅÄÖ][a-zåäö-]+)+)/g;
   for (const m of afterOrg.matchAll(nameRe)) {
     const candidate = m[1].trim().replace(/,\s*$/, "");
     if (SKIP_PHRASES.test(candidate)) continue;
@@ -266,14 +259,6 @@ export async function researchCompany(name: string, orgNumber?: string | null): 
 
     merinoMainMd = mainRes?.data?.markdown || mainRes?.markdown || "";
     if (merinoMainMd) sources.push(merinoBaseUrl);
-
-    // Debug: log the bolagsinformation section so we can tune the regex.
-    const bolagsIdx = merinoMainMd.toLowerCase().indexOf("bolagsinformation");
-    if (bolagsIdx !== -1) {
-      console.log("[research] bolagsinformation snippet:\n", merinoMainMd.slice(bolagsIdx, bolagsIdx + 600));
-    } else {
-      console.log("[research] 'bolagsinformation' not found in main page markdown. First 800 chars:\n", merinoMainMd.slice(0, 800));
-    }
 
     const fordon1Md = fordonFromSearch || (fordon1Res as any)?.data?.markdown || (fordon1Res as any)?.markdown || "";
 

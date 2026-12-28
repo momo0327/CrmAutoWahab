@@ -1,14 +1,12 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { isAnswered } from "@/lib/call-status";
 import { Constants } from "@/integrations/supabase/types";
 
-const ANSWERED_CALL_STATUSES = new Set(["success", "answered", "completed"]);
-function isCallAnswered(c: { status?: string | null; outcome?: string | null }) {
-  if (c.outcome === "answered") return true;
-  if (c.outcome === "no-answer") return false;
-  return ANSWERED_CALL_STATUSES.has((c.status ?? "").toLowerCase());
-}
+// Days are counted in Swedish time, also when the server runs in UTC.
+const dayFormat = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Stockholm" });
+const dayKey = (date: Date | string) => dayFormat.format(new Date(date));
 
 export const getEmployeesOverviewFn = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
@@ -72,18 +70,18 @@ export const getEmployeesOverviewFn = createServerFn({ method: "GET" })
 
     const totals = {
       calls: calls.length,
-      answered: calls.filter(isCallAnswered).length,
+      answered: calls.filter(isAnswered).length,
       leads: companies.length,
     };
 
-    // Build weekly breakdown per employee (last 7 days, UTC).
-    const nowUtc = new Date();
+    // Weekly breakdown per employee (last 7 days).
     const days: { key: string; day: string }[] = [];
     for (let i = 6; i >= 0; i--) {
-      const d = new Date(nowUtc);
+      // Count back from noon UTC, so a clock change cannot skip or repeat a day.
+      const d = new Date(`${dayKey(new Date())}T12:00:00Z`);
       d.setUTCDate(d.getUTCDate() - i);
       days.push({
-        key: d.toISOString().slice(0, 10),
+        key: dayKey(d),
         day: d.toLocaleDateString("sv-SE", { weekday: "short", timeZone: "UTC" }),
       });
     }
@@ -100,7 +98,7 @@ export const getEmployeesOverviewFn = createServerFn({ method: "GET" })
     const callsByDayUser = new Map<string, Map<string, number>>();
     for (const { key } of days) callsByDayUser.set(key, new Map());
     for (const c of calls) {
-      const key = new Date(c.created_at).toISOString().slice(0, 10);
+      const key = dayKey(c.created_at);
       const dayMap = callsByDayUser.get(key);
       if (!dayMap || !c.user_id) continue;
       dayMap.set(c.user_id, (dayMap.get(c.user_id) ?? 0) + 1);
@@ -137,16 +135,13 @@ export const getEmployeesOverviewFn = createServerFn({ method: "GET" })
     });
 
     // Per-employee calls today
-    const todayKey = nowUtc.toISOString().slice(0, 10);
-    const callsToday = calls.filter(
-      (c) => new Date(c.created_at).toISOString().slice(0, 10) === todayKey,
-    );
+    const callsToday = callsByDayUser.get(days[days.length - 1].key);
     const todayByEmployee = nonAdminUsers.map((u) => ({
       name:
         profiles.find((p) => p.user_id === u.id)?.display_name ||
         u.email ||
         u.id,
-      calls: callsToday.filter((c) => c.user_id === u.id).length,
+      calls: callsToday?.get(u.id) ?? 0,
     }));
 
     return { employees, totals, weekly, weeklyEmployees, todayByEmployee, colorIndex };
@@ -154,7 +149,7 @@ export const getEmployeesOverviewFn = createServerFn({ method: "GET" })
 
 export const getEmployeeDetailFn = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ employeeId: z.string().uuid() }).parse(d))
+  .validator((d: unknown) => z.object({ employeeId: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
     const { assertAdmin, fetchEmployeeDetail } = await import("./admin.server");
     const { supabase, userId } = context;
@@ -164,7 +159,7 @@ export const getEmployeeDetailFn = createServerFn({ method: "GET" })
 
 export const getEmployeeCompaniesFn = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) =>
+  .validator((d: unknown) =>
     z
       .object({
         employeeId: z.string().uuid(),
@@ -189,7 +184,7 @@ export const getEmployeeCompaniesFn = createServerFn({ method: "GET" })
 
 export const inviteEmployeeFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) =>
+  .validator((d: unknown) =>
     z
       .object({
         email: z.string().trim().email().max(255).toLowerCase(),
@@ -207,26 +202,14 @@ export const inviteEmployeeFn = createServerFn({ method: "POST" })
 export const getAllEmailsFn = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    const { assertAdmin, listAllAuthUsers } = await import("./admin.server");
+    const { assertAdmin, fetchAll, listAllAuthUsers } = await import("./admin.server");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { supabase, userId } = context;
     await assertAdmin(supabase, userId);
 
-    const PAGE = 1000;
-    let all: { id: string; name: string; email: string; user_id: string }[] = [];
-    let from = 0;
-    for (;;) {
-      const { data, error } = await supabaseAdmin
-        .from("companies")
-        .select("id, name, email, user_id")
-        .not("email", "is", null)
-        .range(from, from + PAGE - 1);
-      if (error) throw new Error(error.message);
-      const page = ((data ?? []) as any[]).filter((r) => r.email);
-      all = all.concat(page);
-      if (!data || data.length < PAGE) break;
-      from += PAGE;
-    }
+    const all = await fetchAll<{ id: string; name: string; email: string; user_id: string }>(() =>
+      supabaseAdmin.from("companies").select("id, name, email, user_id").not("email", "is", null).neq("email", ""),
+    );
 
     // Map user_id → employee display name
     const rawUsers = await listAllAuthUsers();
@@ -242,7 +225,7 @@ export const getAllEmailsFn = createServerFn({ method: "GET" })
 
 export const deleteEmployeeFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) =>
+  .validator((d: unknown) =>
     z
       .object({
         employeeId: z.string().uuid(),

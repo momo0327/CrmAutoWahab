@@ -9,30 +9,15 @@ import {
   Search,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { isAnswered, isNotAnswered } from "@/lib/call-status";
 import type { CallLog } from "@/lib/companies";
+import { toast } from "sonner";
 
 export const Route = createFileRoute("/_app/calls")({
   component: CallsHistoryPage,
 });
 
 type CallFilter = "all" | "outbound" | "answered" | "not_answered";
-
-const ANSWERED_STATUSES = new Set(["answered", "success", "completed"]);
-const NOT_ANSWERED_STATUSES = new Set(["no-answer", "noanswer", "missed", "failed", "busy", "voicemail"]);
-function isAnswered(c: { status?: string | null; outcome?: string | null; duration?: number | null }) {
-  if (c.outcome === "answered") return true;
-  if (c.outcome === "no-answer") return false;
-  if (c.status && ANSWERED_STATUSES.has(c.status)) return true;
-  if ((c.duration ?? 0) > 0) return true;
-  return false;
-}
-function isNotAnswered(c: { status?: string | null; outcome?: string | null; duration?: number | null }) {
-  if (c.outcome === "no-answer") return true;
-  if (c.outcome === "answered") return false;
-  if (isAnswered(c)) return false;
-  if (c.status && NOT_ANSWERED_STATUSES.has(c.status)) return true;
-  return false;
-}
 
 function initials(name: string) {
   return name
@@ -72,20 +57,20 @@ function CallsHistoryPage() {
 
   useEffect(() => {
     (async () => {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from("call_logs")
-        .select("*")
+        .select("*, companies(name)")
         .order("created_at", { ascending: false })
         .limit(1000);
-      const rows = (data ?? []) as CallLog[];
-      setCalls(rows);
-      const ids = Array.from(new Set(rows.map((r) => r.company_id).filter(Boolean) as string[]));
-      if (ids.length) {
-        const { data: comps } = await supabase.from("companies").select("id,name").in("id", ids);
-        const m = new Map<string, string>();
-        for (const c of (comps ?? []) as { id: string; name: string }[]) m.set(c.id, c.name);
-        setCompanyNames(m);
-      }
+      if (error) toast.error(`Could not load call history: ${error.message}`);
+      const names = new Map<string, string>();
+      setCalls(
+        (data ?? []).map(({ companies, ...call }) => {
+          if (call.company_id && companies) names.set(call.company_id, companies.name);
+          return call;
+        }),
+      );
+      setCompanyNames(names);
       setLoading(false);
     })();
 
@@ -249,14 +234,7 @@ function CallsHistoryPage() {
             </tr>
           </thead>
           <tbody>
-            {loading && (
-              <tr>
-                <td colSpan={8} className="px-4 py-10 text-center text-muted-foreground">
-                  Loading…
-                </td>
-              </tr>
-            )}
-            {!loading && filtered.length === 0 && (
+            {filtered.length === 0 && (
               <tr>
                 <td colSpan={6} className="px-4 py-10 text-center text-muted-foreground italic">
                   No calls match this filter.
@@ -265,7 +243,7 @@ function CallsHistoryPage() {
             )}
             {grouped.map(([day, rows]) => (
               <Fragment key={`g-${day}`}>
-                <tr key={`g-${day}`} className="bg-muted/40">
+                <tr className="bg-muted/40">
                   <td colSpan={6} className="px-5 py-2 text-[11px] font-medium tracking-[0.18em] uppercase text-muted-foreground">
                     {day} · {rows.length} calls
                   </td>
@@ -335,15 +313,13 @@ function KpiCard({
   label,
   value,
   suffix,
-  disabled,
 }: {
   label: string;
   value: string;
   suffix?: string;
-  disabled?: boolean;
 }) {
   return (
-    <div className={`bg-card border rounded-xl p-5${disabled ? " opacity-60" : ""}`}>
+    <div className="bg-card border rounded-xl p-5">
       <div className="text-[11px] font-medium tracking-[0.18em] uppercase text-muted-foreground">
         {label}
       </div>

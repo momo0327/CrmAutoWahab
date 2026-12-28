@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState, useMemo, useEffect, useRef } from "react";
+import { Fragment, useState, useMemo, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
@@ -7,7 +7,8 @@ import { CompanyDrawer } from "@/components/CompanyDrawer";
 import { Mail, Search, Trash2, Download, FileText, FileSpreadsheet, Plus, X, Send, Pencil, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import * as XLSX from "xlsx";
-import { useCompanies, type Company } from "@/lib/companies";
+import { downloadCsv } from "@/lib/csv";
+import { LIST_COLUMNS, useCompanies, type Company } from "@/lib/companies";
 import { getSentEmailsFn, getEmailTemplatesFn, saveEmailTemplateFn, deleteEmailTemplateFn } from "@/lib/email.functions";
 import { EmailsSkeleton, ListSkeleton, TableRowsSkeleton } from "@/components/PageSkeletons";
 
@@ -30,7 +31,7 @@ type EmailRow = { id: string; name: string; email: string; email_category_id: st
 type SentLog = { id: string; to_email: string; from_email: string; subject: string; body: string; sent_at: string; company_id: string | null };
 
 function EmailsPage() {
-  const { companies, loading: companiesLoading, upsertCompany } = useCompanies();
+  const { companies, loading: companiesLoading, upsertCompany, removeCompanies } = useCompanies();
   const [tab, setTab] = useState<"emails" | "sent">("emails");
   const [sentLogs, setSentLogs] = useState<SentLog[]>([]);
   const [sentLoading, setSentLoading] = useState(true);
@@ -49,24 +50,40 @@ function EmailsPage() {
 
   async function loadTemplates() {
     setTemplatesLoading(true);
-    const r = await getTemplates({});
-    setTemplates(r.templates as unknown as Template[]);
-    setTemplatesLoading(false);
+    try {
+      const r = await getTemplates({});
+      setTemplates(r.templates as unknown as Template[]);
+    } catch (e) {
+      toast.error((e as { message?: string }).message ?? "Kunde inte ladda mallarna");
+    } finally {
+      setTemplatesLoading(false);
+    }
   }
 
   async function handleSaveTemplate() {
     if (!editingTemplate?.name?.trim() || !editingTemplate?.subject?.trim() || !editingTemplate?.body?.trim()) return;
     setSavingTemplate(true);
-    await saveTemplate({ data: { id: editingTemplate.id, name: editingTemplate.name, subject: editingTemplate.subject, body: editingTemplate.body, isShared: editingTemplate.is_shared ?? false } });
-    setSavingTemplate(false);
-    setEditingTemplate(null);
-    loadTemplates();
+    try {
+      const res = await saveTemplate({ data: { id: editingTemplate.id, name: editingTemplate.name, subject: editingTemplate.subject, body: editingTemplate.body, isShared: editingTemplate.is_shared ?? false } });
+      if (!res.ok) throw new Error(res.error);
+      setEditingTemplate(null);
+      void loadTemplates();
+    } catch (e) {
+      toast.error((e as { message?: string }).message ?? "Kunde inte spara mallen");
+    } finally {
+      setSavingTemplate(false);
+    }
   }
 
   async function handleDeleteTemplate(id: string) {
     if (!confirm("Ta bort mallen?")) return;
-    await deleteTemplate({ data: { id } });
-    setTemplates((prev) => prev.filter((t) => t.id !== id));
+    try {
+      const res = await deleteTemplate({ data: { id } });
+      if (!res.ok) throw new Error(res.error);
+      setTemplates((prev) => prev.filter((t) => t.id !== id));
+    } catch (e) {
+      toast.error((e as { message?: string }).message ?? "Kunde inte ta bort mallen");
+    }
   }
 
   const [categories, setCategories] = useState<EmailCategory[]>([]);
@@ -105,11 +122,12 @@ function EmailsPage() {
   useEffect(() => {
     if (tab !== "sent") return;
     setSentLoading(true);
-    getSentEmails({}).then((r) => {
-      setSentLogs(r.logs as unknown as SentLog[]);
-      setSentLoading(false);
-    });
-    loadTemplates();
+    getSentEmails({})
+      .then((r) => setSentLogs(r.logs as unknown as SentLog[]))
+      .catch((e: Error) => toast.error(e.message))
+      .finally(() => setSentLoading(false));
+    void loadTemplates();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab]);
 
   async function createCategory() {
@@ -130,18 +148,21 @@ function EmailsPage() {
   }
 
   async function deleteCategory(id: string) {
-    await supabase.from("email_categories" as any).delete().eq("id", id);
+    const { error } = await supabase.from("email_categories" as any).delete().eq("id", id);
+    if (error) return toast.error(error.message);
     setCategories((prev) => prev.filter((c) => c.id !== id));
     if (categoryFilter === id) setCategoryFilter("all");
   }
 
   async function assignCategory(companyId: string, categoryId: string | null) {
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from("companies")
-      .update({ email_category_id: categoryId } as any)
-      .eq("id", companyId);
+      .update({ email_category_id: categoryId })
+      .eq("id", companyId)
+      .select(LIST_COLUMNS)
+      .single();
     if (error) return toast.error(error.message);
-    // companies context updates via realtime — no local setRows needed
+    upsertCompany(data as unknown as Company);
   }
 
   const filtered = useMemo(() => {
@@ -171,15 +192,7 @@ function EmailsPage() {
   function getSelectedRows() { return rows.filter((r) => selectedIds.has(r.id)); }
 
   function exportCSV() {
-    const data = getSelectedRows();
-    const esc = (s: string) => '"' + s.replace(/"/g, '""') + '"';
-    const lines = [["Company", "Email"].map(esc).join(",")];
-    for (const r of data) lines.push([r.name, r.email].map(esc).join(","));
-    const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url; a.download = "emails.csv"; a.click();
-    URL.revokeObjectURL(url);
+    downloadCsv("emails.csv", [["Company", "Email"], ...getSelectedRows().map((r) => [r.name, r.email])]);
   }
 
   function exportExcel() {
@@ -193,10 +206,18 @@ function EmailsPage() {
   async function clearEmails() {
     if (!confirm(`Clear email from ${selectedIds.size} ${selectedIds.size === 1 ? "company" : "companies"}?`)) return;
     const ids = Array.from(selectedIds);
-    const { error } = await supabase.from("companies").update({ email: null }).in("id", ids);
-    if (error) return toast.error(error.message);
+    // In batches, because the ids are part of the request address and it has a length limit.
+    const BATCH = 100;
+    for (let i = 0; i < ids.length; i += BATCH) {
+      const { data, error } = await supabase
+        .from("companies")
+        .update({ email: null })
+        .in("id", ids.slice(i, i + BATCH))
+        .select(LIST_COLUMNS);
+      if (error) return toast.error(error.message);
+      for (const row of data) upsertCompany(row as unknown as Company);
+    }
     setSelectedIds(new Set());
-    // companies context updates via realtime — rows derived automatically
     toast.success(`Cleared ${ids.length} email${ids.length === 1 ? "" : "s"}`);
   }
 
@@ -399,9 +420,8 @@ function EmailsPage() {
                       </thead>
                       <tbody className="divide-y">
                         {filtered.map((log) => (
-                          <>
+                          <Fragment key={log.id}>
                             <tr
-                              key={log.id}
                               className="hover:bg-muted/30 cursor-pointer"
                               onClick={() => setExpandedLog(expandedLog === log.id ? null : log.id)}
                             >
@@ -411,13 +431,13 @@ function EmailsPage() {
                               <td className="px-4 py-4 text-muted-foreground whitespace-nowrap">{new Date(log.sent_at).toLocaleString()}</td>
                             </tr>
                             {expandedLog === log.id && (
-                              <tr key={log.id + "-body"}>
+                              <tr>
                                 <td colSpan={4} className="px-6 py-4 bg-muted/20">
                                   <pre className="text-sm whitespace-pre-wrap font-sans">{log.body}</pre>
                                 </td>
                               </tr>
                             )}
-                          </>
+                          </Fragment>
                         ))}
                       </tbody>
                     </table>
@@ -540,8 +560,7 @@ function EmailsPage() {
         </div>
       </div>
 
-      {(
-        <div className="rounded-lg border bg-card overflow-x-auto">
+      <div className="rounded-lg border bg-card overflow-x-auto">
           <table className="w-full min-w-[580px] text-sm">
             <thead className="bg-muted/50 text-xs uppercase tracking-wide text-muted-foreground">
               <tr>
@@ -564,7 +583,6 @@ function EmailsPage() {
             </thead>
             <tbody className="divide-y">
               {filtered.map((r) => {
-                const cat = categories.find((c) => c.id === r.email_category_id);
                 return (
                   <tr key={r.id} className="hover:bg-muted/30 cursor-pointer" onClick={() => openCompany(r.id)}>
                     <td className="px-4 py-6 w-10" onClick={(e) => e.stopPropagation()}>
@@ -610,8 +628,7 @@ function EmailsPage() {
               )}
             </tbody>
           </table>
-        </div>
-      )}
+      </div>
 
       {rows.length > 0 && (
         <p className="text-xs text-muted-foreground">{filtered.length} of {rows.length} emails</p>
@@ -622,10 +639,11 @@ function EmailsPage() {
           company={selectedCompany}
           onClose={() => setSelectedCompany(null)}
           onCompanyChange={(updated) => {
-            setSelectedCompany(updated);
+            setSelectedCompany((open) => (open?.id === updated.id ? updated : open));
             upsertCompany(updated);
           }}
           onCompanyDeleted={(id) => {
+            removeCompanies([id]);
             setSelectedCompany(null);
           }}
         />

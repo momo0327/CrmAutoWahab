@@ -9,36 +9,37 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as LoginRouteImport } from './routes/login'
-import { Route as AcceptInviteRouteImport } from './routes/accept-invite'
-import { Route as AppRouteImport } from './routes/_app'
 import { Route as AdminRouteImport } from './routes/_admin'
-import { Route as AppIndexRouteImport } from './routes/_app.index'
-import { Route as AppValuationsRouteImport } from './routes/_app.valuations'
-import { Route as AppSettingsRouteImport } from './routes/_app.settings'
-import { Route as AppKanbanRouteImport } from './routes/_app.kanban'
-import { Route as AppEmailsRouteImport } from './routes/_app.emails'
-import { Route as AppDocumentsRouteImport } from './routes/_app.documents'
-import { Route as AppCompaniesRouteImport } from './routes/_app.companies'
-import { Route as AppCallsRouteImport } from './routes/_app.calls'
-import { Route as AppCallModeRouteImport } from './routes/_app.call-mode'
-import { Route as AppCalendarRouteImport } from './routes/_app.calendar'
-import { Route as AppArchivesRouteImport } from './routes/_app.archives'
+import { Route as AppRouteImport } from './routes/_app'
+import { Route as AcceptInviteRouteImport } from './routes/accept-invite'
+import { Route as LoginRouteImport } from './routes/login'
 import { Route as AdminAdminRouteImport } from './routes/_admin.admin'
+import { Route as AppIndexRouteImport } from './routes/_app.index'
+import { Route as AppArchivesRouteImport } from './routes/_app.archives'
+import { Route as AppCalendarRouteImport } from './routes/_app.calendar'
+import { Route as AppCallModeRouteImport } from './routes/_app.call-mode'
+import { Route as AppCallsRouteImport } from './routes/_app.calls'
+import { Route as AppCompaniesRouteImport } from './routes/_app.companies'
+import { Route as AppDocumentsRouteImport } from './routes/_app.documents'
+import { Route as AppEmailsRouteImport } from './routes/_app.emails'
+import { Route as AppKanbanRouteImport } from './routes/_app.kanban'
+import { Route as AppSettingsRouteImport } from './routes/_app.settings'
+import { Route as AppValuationsRouteImport } from './routes/_app.valuations'
 import { Route as AdminAdminIndexRouteImport } from './routes/_admin.admin.index'
-import { Route as ApiPublicElksVoiceStartRouteImport } from './routes/api/public/elks-voice-start'
-import { Route as ApiPublicElksStatusRouteImport } from './routes/api/public/elks-status'
-import { Route as AdminAdminValuationsRouteImport } from './routes/_admin.admin.valuations'
-import { Route as AdminAdminSettingsRouteImport } from './routes/_admin.admin.settings'
-import { Route as AdminAdminInviteRouteImport } from './routes/_admin.admin.invite'
-import { Route as AdminAdminEmployeesRouteImport } from './routes/_admin.admin.employees'
-import { Route as AdminAdminEmailsRouteImport } from './routes/_admin.admin.emails'
-import { Route as AdminAdminDocumentsRouteImport } from './routes/_admin.admin.documents'
 import { Route as AdminAdminEmployeeIdRouteImport } from './routes/_admin.admin.$employeeId'
+import { Route as AdminAdminDocumentsRouteImport } from './routes/_admin.admin.documents'
+import { Route as AdminAdminEmailsRouteImport } from './routes/_admin.admin.emails'
+import { Route as AdminAdminEmployeesRouteImport } from './routes/_admin.admin.employees'
+import { Route as AdminAdminInviteRouteImport } from './routes/_admin.admin.invite'
+import { Route as AdminAdminSettingsRouteImport } from './routes/_admin.admin.settings'
+import { Route as AdminAdminValuationsRouteImport } from './routes/_admin.admin.valuations'
 
-const LoginRoute = LoginRouteImport.update({
-  id: '/login',
-  path: '/login',
+const AdminRoute = AdminRouteImport.update({
+  id: '/_admin',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AppRoute = AppRouteImport.update({
+  id: '/_app',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AcceptInviteRoute = AcceptInviteRouteImport.update({
@@ -46,62 +47,19 @@ const AcceptInviteRoute = AcceptInviteRouteImport.update({
   path: '/accept-invite',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AppRoute = AppRouteImport.update({
-  id: '/_app',
+const LoginRoute = LoginRouteImport.update({
+  id: '/login',
+  path: '/login',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AdminRoute = AdminRouteImport.update({
-  id: '/_admin',
-  getParentRoute: () => rootRouteImport,
+const AdminAdminRoute = AdminAdminRouteImport.update({
+  id: '/admin',
+  path: '/admin',
+  getParentRoute: () => AdminRoute,
 } as any)
 const AppIndexRoute = AppIndexRouteImport.update({
   id: '/',
   path: '/',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppValuationsRoute = AppValuationsRouteImport.update({
-  id: '/valuations',
-  path: '/valuations',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppSettingsRoute = AppSettingsRouteImport.update({
-  id: '/settings',
-  path: '/settings',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppKanbanRoute = AppKanbanRouteImport.update({
-  id: '/kanban',
-  path: '/kanban',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppEmailsRoute = AppEmailsRouteImport.update({
-  id: '/emails',
-  path: '/emails',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppDocumentsRoute = AppDocumentsRouteImport.update({
-  id: '/documents',
-  path: '/documents',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppCompaniesRoute = AppCompaniesRouteImport.update({
-  id: '/companies',
-  path: '/companies',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppCallsRoute = AppCallsRouteImport.update({
-  id: '/calls',
-  path: '/calls',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppCallModeRoute = AppCallModeRouteImport.update({
-  id: '/call-mode',
-  path: '/call-mode',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppCalendarRoute = AppCalendarRouteImport.update({
-  id: '/calendar',
-  path: '/calendar',
   getParentRoute: () => AppRoute,
 } as any)
 const AppArchivesRoute = AppArchivesRouteImport.update({
@@ -109,49 +67,59 @@ const AppArchivesRoute = AppArchivesRouteImport.update({
   path: '/archives',
   getParentRoute: () => AppRoute,
 } as any)
-const AdminAdminRoute = AdminAdminRouteImport.update({
-  id: '/admin',
-  path: '/admin',
-  getParentRoute: () => AdminRoute,
+const AppCalendarRoute = AppCalendarRouteImport.update({
+  id: '/calendar',
+  path: '/calendar',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppCallModeRoute = AppCallModeRouteImport.update({
+  id: '/call-mode',
+  path: '/call-mode',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppCallsRoute = AppCallsRouteImport.update({
+  id: '/calls',
+  path: '/calls',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppCompaniesRoute = AppCompaniesRouteImport.update({
+  id: '/companies',
+  path: '/companies',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppDocumentsRoute = AppDocumentsRouteImport.update({
+  id: '/documents',
+  path: '/documents',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppEmailsRoute = AppEmailsRouteImport.update({
+  id: '/emails',
+  path: '/emails',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppKanbanRoute = AppKanbanRouteImport.update({
+  id: '/kanban',
+  path: '/kanban',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSettingsRoute = AppSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppValuationsRoute = AppValuationsRouteImport.update({
+  id: '/valuations',
+  path: '/valuations',
+  getParentRoute: () => AppRoute,
 } as any)
 const AdminAdminIndexRoute = AdminAdminIndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => AdminAdminRoute,
 } as any)
-const ApiPublicElksVoiceStartRoute = ApiPublicElksVoiceStartRouteImport.update({
-  id: '/api/public/elks-voice-start',
-  path: '/api/public/elks-voice-start',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiPublicElksStatusRoute = ApiPublicElksStatusRouteImport.update({
-  id: '/api/public/elks-status',
-  path: '/api/public/elks-status',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const AdminAdminValuationsRoute = AdminAdminValuationsRouteImport.update({
-  id: '/valuations',
-  path: '/valuations',
-  getParentRoute: () => AdminAdminRoute,
-} as any)
-const AdminAdminSettingsRoute = AdminAdminSettingsRouteImport.update({
-  id: '/settings',
-  path: '/settings',
-  getParentRoute: () => AdminAdminRoute,
-} as any)
-const AdminAdminInviteRoute = AdminAdminInviteRouteImport.update({
-  id: '/invite',
-  path: '/invite',
-  getParentRoute: () => AdminAdminRoute,
-} as any)
-const AdminAdminEmployeesRoute = AdminAdminEmployeesRouteImport.update({
-  id: '/employees',
-  path: '/employees',
-  getParentRoute: () => AdminAdminRoute,
-} as any)
-const AdminAdminEmailsRoute = AdminAdminEmailsRouteImport.update({
-  id: '/emails',
-  path: '/emails',
+const AdminAdminEmployeeIdRoute = AdminAdminEmployeeIdRouteImport.update({
+  id: '/$employeeId',
+  path: '/$employeeId',
   getParentRoute: () => AdminAdminRoute,
 } as any)
 const AdminAdminDocumentsRoute = AdminAdminDocumentsRouteImport.update({
@@ -159,9 +127,29 @@ const AdminAdminDocumentsRoute = AdminAdminDocumentsRouteImport.update({
   path: '/documents',
   getParentRoute: () => AdminAdminRoute,
 } as any)
-const AdminAdminEmployeeIdRoute = AdminAdminEmployeeIdRouteImport.update({
-  id: '/$employeeId',
-  path: '/$employeeId',
+const AdminAdminEmailsRoute = AdminAdminEmailsRouteImport.update({
+  id: '/emails',
+  path: '/emails',
+  getParentRoute: () => AdminAdminRoute,
+} as any)
+const AdminAdminEmployeesRoute = AdminAdminEmployeesRouteImport.update({
+  id: '/employees',
+  path: '/employees',
+  getParentRoute: () => AdminAdminRoute,
+} as any)
+const AdminAdminInviteRoute = AdminAdminInviteRouteImport.update({
+  id: '/invite',
+  path: '/invite',
+  getParentRoute: () => AdminAdminRoute,
+} as any)
+const AdminAdminSettingsRoute = AdminAdminSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => AdminAdminRoute,
+} as any)
+const AdminAdminValuationsRoute = AdminAdminValuationsRouteImport.update({
+  id: '/valuations',
+  path: '/valuations',
   getParentRoute: () => AdminAdminRoute,
 } as any)
 
@@ -187,8 +175,6 @@ export interface FileRoutesByFullPath {
   '/admin/invite': typeof AdminAdminInviteRoute
   '/admin/settings': typeof AdminAdminSettingsRoute
   '/admin/valuations': typeof AdminAdminValuationsRoute
-  '/api/public/elks-status': typeof ApiPublicElksStatusRoute
-  '/api/public/elks-voice-start': typeof ApiPublicElksVoiceStartRoute
   '/admin/': typeof AdminAdminIndexRoute
 }
 export interface FileRoutesByTo {
@@ -212,8 +198,6 @@ export interface FileRoutesByTo {
   '/admin/invite': typeof AdminAdminInviteRoute
   '/admin/settings': typeof AdminAdminSettingsRoute
   '/admin/valuations': typeof AdminAdminValuationsRoute
-  '/api/public/elks-status': typeof ApiPublicElksStatusRoute
-  '/api/public/elks-voice-start': typeof ApiPublicElksVoiceStartRoute
   '/admin': typeof AdminAdminIndexRoute
 }
 export interface FileRoutesById {
@@ -241,8 +225,6 @@ export interface FileRoutesById {
   '/_admin/admin/invite': typeof AdminAdminInviteRoute
   '/_admin/admin/settings': typeof AdminAdminSettingsRoute
   '/_admin/admin/valuations': typeof AdminAdminValuationsRoute
-  '/api/public/elks-status': typeof ApiPublicElksStatusRoute
-  '/api/public/elks-voice-start': typeof ApiPublicElksVoiceStartRoute
   '/_admin/admin/': typeof AdminAdminIndexRoute
 }
 export interface FileRouteTypes {
@@ -269,8 +251,6 @@ export interface FileRouteTypes {
     | '/admin/invite'
     | '/admin/settings'
     | '/admin/valuations'
-    | '/api/public/elks-status'
-    | '/api/public/elks-voice-start'
     | '/admin/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -294,8 +274,6 @@ export interface FileRouteTypes {
     | '/admin/invite'
     | '/admin/settings'
     | '/admin/valuations'
-    | '/api/public/elks-status'
-    | '/api/public/elks-voice-start'
     | '/admin'
   id:
     | '__root__'
@@ -322,8 +300,6 @@ export interface FileRouteTypes {
     | '/_admin/admin/invite'
     | '/_admin/admin/settings'
     | '/_admin/admin/valuations'
-    | '/api/public/elks-status'
-    | '/api/public/elks-voice-start'
     | '/_admin/admin/'
   fileRoutesById: FileRoutesById
 }
@@ -332,24 +308,15 @@ export interface RootRouteChildren {
   AppRoute: typeof AppRouteWithChildren
   AcceptInviteRoute: typeof AcceptInviteRoute
   LoginRoute: typeof LoginRoute
-  ApiPublicElksStatusRoute: typeof ApiPublicElksStatusRoute
-  ApiPublicElksVoiceStartRoute: typeof ApiPublicElksVoiceStartRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/login': {
-      id: '/login'
-      path: '/login'
-      fullPath: '/login'
-      preLoaderRoute: typeof LoginRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/accept-invite': {
-      id: '/accept-invite'
-      path: '/accept-invite'
-      fullPath: '/accept-invite'
-      preLoaderRoute: typeof AcceptInviteRouteImport
+    '/_admin': {
+      id: '/_admin'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof AdminRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_app': {
@@ -359,81 +326,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/_admin': {
-      id: '/_admin'
-      path: ''
-      fullPath: '/'
-      preLoaderRoute: typeof AdminRouteImport
+    '/accept-invite': {
+      id: '/accept-invite'
+      path: '/accept-invite'
+      fullPath: '/accept-invite'
+      preLoaderRoute: typeof AcceptInviteRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/login': {
+      id: '/login'
+      path: '/login'
+      fullPath: '/login'
+      preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_admin/admin': {
+      id: '/_admin/admin'
+      path: '/admin'
+      fullPath: '/admin'
+      preLoaderRoute: typeof AdminAdminRouteImport
+      parentRoute: typeof AdminRoute
     }
     '/_app/': {
       id: '/_app/'
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof AppIndexRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/valuations': {
-      id: '/_app/valuations'
-      path: '/valuations'
-      fullPath: '/valuations'
-      preLoaderRoute: typeof AppValuationsRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/settings': {
-      id: '/_app/settings'
-      path: '/settings'
-      fullPath: '/settings'
-      preLoaderRoute: typeof AppSettingsRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/kanban': {
-      id: '/_app/kanban'
-      path: '/kanban'
-      fullPath: '/kanban'
-      preLoaderRoute: typeof AppKanbanRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/emails': {
-      id: '/_app/emails'
-      path: '/emails'
-      fullPath: '/emails'
-      preLoaderRoute: typeof AppEmailsRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/documents': {
-      id: '/_app/documents'
-      path: '/documents'
-      fullPath: '/documents'
-      preLoaderRoute: typeof AppDocumentsRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/companies': {
-      id: '/_app/companies'
-      path: '/companies'
-      fullPath: '/companies'
-      preLoaderRoute: typeof AppCompaniesRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/calls': {
-      id: '/_app/calls'
-      path: '/calls'
-      fullPath: '/calls'
-      preLoaderRoute: typeof AppCallsRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/call-mode': {
-      id: '/_app/call-mode'
-      path: '/call-mode'
-      fullPath: '/call-mode'
-      preLoaderRoute: typeof AppCallModeRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/calendar': {
-      id: '/_app/calendar'
-      path: '/calendar'
-      fullPath: '/calendar'
-      preLoaderRoute: typeof AppCalendarRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/archives': {
@@ -443,12 +361,68 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppArchivesRouteImport
       parentRoute: typeof AppRoute
     }
-    '/_admin/admin': {
-      id: '/_admin/admin'
-      path: '/admin'
-      fullPath: '/admin'
-      preLoaderRoute: typeof AdminAdminRouteImport
-      parentRoute: typeof AdminRoute
+    '/_app/calendar': {
+      id: '/_app/calendar'
+      path: '/calendar'
+      fullPath: '/calendar'
+      preLoaderRoute: typeof AppCalendarRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/call-mode': {
+      id: '/_app/call-mode'
+      path: '/call-mode'
+      fullPath: '/call-mode'
+      preLoaderRoute: typeof AppCallModeRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/calls': {
+      id: '/_app/calls'
+      path: '/calls'
+      fullPath: '/calls'
+      preLoaderRoute: typeof AppCallsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/companies': {
+      id: '/_app/companies'
+      path: '/companies'
+      fullPath: '/companies'
+      preLoaderRoute: typeof AppCompaniesRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/documents': {
+      id: '/_app/documents'
+      path: '/documents'
+      fullPath: '/documents'
+      preLoaderRoute: typeof AppDocumentsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/emails': {
+      id: '/_app/emails'
+      path: '/emails'
+      fullPath: '/emails'
+      preLoaderRoute: typeof AppEmailsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/kanban': {
+      id: '/_app/kanban'
+      path: '/kanban'
+      fullPath: '/kanban'
+      preLoaderRoute: typeof AppKanbanRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/settings': {
+      id: '/_app/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof AppSettingsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/valuations': {
+      id: '/_app/valuations'
+      path: '/valuations'
+      fullPath: '/valuations'
+      preLoaderRoute: typeof AppValuationsRouteImport
+      parentRoute: typeof AppRoute
     }
     '/_admin/admin/': {
       id: '/_admin/admin/'
@@ -457,53 +431,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminAdminIndexRouteImport
       parentRoute: typeof AdminAdminRoute
     }
-    '/api/public/elks-voice-start': {
-      id: '/api/public/elks-voice-start'
-      path: '/api/public/elks-voice-start'
-      fullPath: '/api/public/elks-voice-start'
-      preLoaderRoute: typeof ApiPublicElksVoiceStartRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/public/elks-status': {
-      id: '/api/public/elks-status'
-      path: '/api/public/elks-status'
-      fullPath: '/api/public/elks-status'
-      preLoaderRoute: typeof ApiPublicElksStatusRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/_admin/admin/valuations': {
-      id: '/_admin/admin/valuations'
-      path: '/valuations'
-      fullPath: '/admin/valuations'
-      preLoaderRoute: typeof AdminAdminValuationsRouteImport
-      parentRoute: typeof AdminAdminRoute
-    }
-    '/_admin/admin/settings': {
-      id: '/_admin/admin/settings'
-      path: '/settings'
-      fullPath: '/admin/settings'
-      preLoaderRoute: typeof AdminAdminSettingsRouteImport
-      parentRoute: typeof AdminAdminRoute
-    }
-    '/_admin/admin/invite': {
-      id: '/_admin/admin/invite'
-      path: '/invite'
-      fullPath: '/admin/invite'
-      preLoaderRoute: typeof AdminAdminInviteRouteImport
-      parentRoute: typeof AdminAdminRoute
-    }
-    '/_admin/admin/employees': {
-      id: '/_admin/admin/employees'
-      path: '/employees'
-      fullPath: '/admin/employees'
-      preLoaderRoute: typeof AdminAdminEmployeesRouteImport
-      parentRoute: typeof AdminAdminRoute
-    }
-    '/_admin/admin/emails': {
-      id: '/_admin/admin/emails'
-      path: '/emails'
-      fullPath: '/admin/emails'
-      preLoaderRoute: typeof AdminAdminEmailsRouteImport
+    '/_admin/admin/$employeeId': {
+      id: '/_admin/admin/$employeeId'
+      path: '/$employeeId'
+      fullPath: '/admin/$employeeId'
+      preLoaderRoute: typeof AdminAdminEmployeeIdRouteImport
       parentRoute: typeof AdminAdminRoute
     }
     '/_admin/admin/documents': {
@@ -513,11 +445,39 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminAdminDocumentsRouteImport
       parentRoute: typeof AdminAdminRoute
     }
-    '/_admin/admin/$employeeId': {
-      id: '/_admin/admin/$employeeId'
-      path: '/$employeeId'
-      fullPath: '/admin/$employeeId'
-      preLoaderRoute: typeof AdminAdminEmployeeIdRouteImport
+    '/_admin/admin/emails': {
+      id: '/_admin/admin/emails'
+      path: '/emails'
+      fullPath: '/admin/emails'
+      preLoaderRoute: typeof AdminAdminEmailsRouteImport
+      parentRoute: typeof AdminAdminRoute
+    }
+    '/_admin/admin/employees': {
+      id: '/_admin/admin/employees'
+      path: '/employees'
+      fullPath: '/admin/employees'
+      preLoaderRoute: typeof AdminAdminEmployeesRouteImport
+      parentRoute: typeof AdminAdminRoute
+    }
+    '/_admin/admin/invite': {
+      id: '/_admin/admin/invite'
+      path: '/invite'
+      fullPath: '/admin/invite'
+      preLoaderRoute: typeof AdminAdminInviteRouteImport
+      parentRoute: typeof AdminAdminRoute
+    }
+    '/_admin/admin/settings': {
+      id: '/_admin/admin/settings'
+      path: '/settings'
+      fullPath: '/admin/settings'
+      preLoaderRoute: typeof AdminAdminSettingsRouteImport
+      parentRoute: typeof AdminAdminRoute
+    }
+    '/_admin/admin/valuations': {
+      id: '/_admin/admin/valuations'
+      path: '/valuations'
+      fullPath: '/admin/valuations'
+      preLoaderRoute: typeof AdminAdminValuationsRouteImport
       parentRoute: typeof AdminAdminRoute
     }
   }
@@ -594,8 +554,6 @@ const rootRouteChildren: RootRouteChildren = {
   AppRoute: AppRouteWithChildren,
   AcceptInviteRoute: AcceptInviteRoute,
   LoginRoute: LoginRoute,
-  ApiPublicElksStatusRoute: ApiPublicElksStatusRoute,
-  ApiPublicElksVoiceStartRoute: ApiPublicElksVoiceStartRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

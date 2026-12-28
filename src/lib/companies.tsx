@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
 
@@ -80,8 +81,12 @@ export function CompaniesProvider({ children }: { children: ReactNode }) {
         .order("created_at", { ascending: false })
         .order("id", { ascending: false })
         .range(from, from + pageSize - 1);
-      if (error) break;
-      if (!data || data.length === 0) break;
+      if (error) {
+        // Keep whatever is already on screen instead of showing a partial or empty list.
+        toast.error(`Could not load companies: ${error.message}`);
+        setLoading(false);
+        return;
+      }
       all.push(...(data as unknown as Company[]));
       if (data.length < pageSize) break;
       from += pageSize;
@@ -140,23 +145,58 @@ export function useCompanies() {
   return context;
 }
 
-export async function updateStatus(id: string, status: Status) {
+/** Status changes are logged as calls, because staff also call from their own phones. */
+async function saveStatus(id: string, change: { status?: Status; custom_status_id: string | null }, label: string) {
   const result = await supabase
     .from("companies")
-    .update({ status, custom_status_id: null, last_contact: new Date().toISOString() })
+    .update({ ...change, last_contact: new Date().toISOString() })
     .eq("id", id)
     .select()
     .single();
   if (!result.error) {
-    const { data: s } = await supabase.auth.getSession();
-    if (s.session?.user) {
-      await supabase.from("call_logs").insert({
+    const { data } = await supabase.auth.getSession();
+    if (data.session) {
+      const { error } = await supabase.from("call_logs").insert({
         company_id: id,
-        user_id: s.session.user.id,
+        user_id: data.session.user.id,
         outcome: "status_change",
-        note: `Status changed to ${STATUS_META[status].label}`,
+        note: `Status changed to ${label}`,
       });
+      if (error) console.error("Could not log the status change", error);
     }
   }
   return result;
+}
+
+export function updateStatus(id: string, status: Status) {
+  return saveStatus(id, { status, custom_status_id: null }, STATUS_META[status].label);
+}
+
+export function updateCustomStatus(id: string, custom: { id: string; label: string }) {
+  return saveStatus(id, { custom_status_id: custom.id }, custom.label);
+}
+
+/** Number of trucks ("lastbil") per company. Fetched only when sorting, since vehicle lists are large. */
+export async function fetchTruckCounts() {
+  const PAGE = 1000;
+  const counts = new Map<string, number>();
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await supabase
+      .from("companies")
+      .select("id,vehicles")
+      .is("archived_folder_id", null)
+      .order("id")
+      .range(from, from + PAGE - 1);
+    if (error) throw error;
+    for (const row of data) {
+      const vehicles = (row.vehicles ?? []) as { type?: string }[];
+      counts.set(row.id, vehicles.filter((v) => v.type?.toLowerCase() === "lastbil").length);
+    }
+    if (data.length < PAGE) return counts;
+  }
+}
+
+export function sortByTrucks(companies: Company[], counts: Map<string, number>, order: "most" | "least") {
+  const direction = order === "most" ? -1 : 1;
+  return [...companies].sort((a, b) => direction * ((counts.get(a.id) ?? 0) - (counts.get(b.id) ?? 0)));
 }

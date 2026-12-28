@@ -19,7 +19,7 @@ export const deleteAllCompaniesFn = createServerFn({ method: "POST" })
 
 export const deleteCompaniesFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => z.object({ ids: z.array(z.string().uuid()).min(1) }).parse(d))
+  .validator((d: unknown) => z.object({ ids: z.array(z.string().uuid()).min(1) }).parse(d))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
     const CHUNK = 1000;
@@ -39,28 +39,42 @@ export const deleteCompaniesFn = createServerFn({ method: "POST" })
 
 export const researchCompanyFn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: unknown) => inputSchema.parse(d))
+  .validator((d: unknown) => inputSchema.parse(d))
   .handler(async ({ data, context }) => {
     const { supabase } = context;
     const { data: company, error } = await supabase
       .from("companies")
-      .select("id,name,org_number")
+      .select("id,name,org_number,phones,contact_person,address,vehicles,trucks_info,fleet_size,research_raw")
       .eq("id", data.companyId)
       .single();
     if (error || !company) throw new Error("Company not found");
 
     try {
       const result = await researchCompany(company.name, company.org_number);
+      // Research must never remove what someone typed in, or good data when a page cannot be read.
+      const previous = (company.research_raw ?? {}) as { phones?: string[]; contact_person?: string };
+      const manualPhones = company.phones.filter((p) => !previous.phones?.includes(p));
+      const phones = result.phones.length
+        ? [...new Set([...manualPhones, ...result.phones])]
+        : company.phones;
+      const contactIsManual = !!company.contact_person && company.contact_person !== previous.contact_person;
+      const foundVehicles = result.vehicles.length > 0;
       const { error: upErr } = await supabase
         .from("companies")
         .update({
-          phones: result.phones,
-          trucks_info: result.trucks_info ?? null,
-          fleet_size: result.fleet_size ?? null,
-          contact_person: result.contact_person ?? null,
-          address: result.address ?? null,
-          vehicles: result.vehicles as any,
-          research_raw: { sources: result.sources, debug: result.debug, phones: result.phones, fordonMd: result.fordonMd } as any,
+          phones,
+          trucks_info: result.trucks_info ?? company.trucks_info,
+          fleet_size: result.fleet_size ?? company.fleet_size,
+          contact_person: contactIsManual ? company.contact_person : (result.contact_person ?? company.contact_person),
+          address: result.address ?? company.address,
+          vehicles: foundVehicles ? (result.vehicles as any) : company.vehicles,
+          research_raw: {
+            sources: result.sources,
+            debug: result.debug,
+            phones: result.phones.length ? result.phones : (previous.phones ?? []),
+            contact_person: result.contact_person ?? previous.contact_person,
+            fordonMd: result.fordonMd,
+          } as any,
           researched_at: new Date().toISOString(),
         })
         .eq("id", data.companyId);
