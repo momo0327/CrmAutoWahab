@@ -22,6 +22,7 @@ import { Route as AppCallsRouteImport } from './routes/_app.calls'
 import { Route as AppCompaniesRouteImport } from './routes/_app.companies'
 import { Route as AppDocumentsRouteImport } from './routes/_app.documents'
 import { Route as AppEmailsRouteImport } from './routes/_app.emails'
+import { Route as AppInvoicesRouteImport } from './routes/_app.invoices'
 import { Route as AppKanbanRouteImport } from './routes/_app.kanban'
 import { Route as AppSettingsRouteImport } from './routes/_app.settings'
 import { Route as AppValuationsRouteImport } from './routes/_app.valuations'
@@ -31,6 +32,7 @@ import { Route as AdminAdminDocumentsRouteImport } from './routes/_admin.admin.d
 import { Route as AdminAdminEmailsRouteImport } from './routes/_admin.admin.emails'
 import { Route as AdminAdminEmployeesRouteImport } from './routes/_admin.admin.employees'
 import { Route as AdminAdminInviteRouteImport } from './routes/_admin.admin.invite'
+import { Route as AdminAdminInvoicesRouteImport } from './routes/_admin.admin.invoices'
 import { Route as AdminAdminSettingsRouteImport } from './routes/_admin.admin.settings'
 import { Route as AdminAdminValuationsRouteImport } from './routes/_admin.admin.valuations'
 
@@ -97,6 +99,11 @@ const AppEmailsRoute = AppEmailsRouteImport.update({
   path: '/emails',
   getParentRoute: () => AppRoute,
 } as any)
+const AppInvoicesRoute = AppInvoicesRouteImport.update({
+  id: '/invoices',
+  path: '/invoices',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppKanbanRoute = AppKanbanRouteImport.update({
   id: '/kanban',
   path: '/kanban',
@@ -142,6 +149,11 @@ const AdminAdminInviteRoute = AdminAdminInviteRouteImport.update({
   path: '/invite',
   getParentRoute: () => AdminAdminRoute,
 } as any)
+const AdminAdminInvoicesRoute = AdminAdminInvoicesRouteImport.update({
+  id: '/invoices',
+  path: '/invoices',
+  getParentRoute: () => AdminAdminRoute,
+} as any)
 const AdminAdminSettingsRoute = AdminAdminSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
@@ -165,6 +177,7 @@ export interface FileRoutesByFullPath {
   '/companies': typeof AppCompaniesRoute
   '/documents': typeof AppDocumentsRoute
   '/emails': typeof AppEmailsRoute
+  '/invoices': typeof AppInvoicesRoute
   '/kanban': typeof AppKanbanRoute
   '/settings': typeof AppSettingsRoute
   '/valuations': typeof AppValuationsRoute
@@ -173,6 +186,7 @@ export interface FileRoutesByFullPath {
   '/admin/emails': typeof AdminAdminEmailsRoute
   '/admin/employees': typeof AdminAdminEmployeesRoute
   '/admin/invite': typeof AdminAdminInviteRoute
+  '/admin/invoices': typeof AdminAdminInvoicesRoute
   '/admin/settings': typeof AdminAdminSettingsRoute
   '/admin/valuations': typeof AdminAdminValuationsRoute
   '/admin/': typeof AdminAdminIndexRoute
@@ -188,6 +202,7 @@ export interface FileRoutesByTo {
   '/companies': typeof AppCompaniesRoute
   '/documents': typeof AppDocumentsRoute
   '/emails': typeof AppEmailsRoute
+  '/invoices': typeof AppInvoicesRoute
   '/kanban': typeof AppKanbanRoute
   '/settings': typeof AppSettingsRoute
   '/valuations': typeof AppValuationsRoute
@@ -196,6 +211,7 @@ export interface FileRoutesByTo {
   '/admin/emails': typeof AdminAdminEmailsRoute
   '/admin/employees': typeof AdminAdminEmployeesRoute
   '/admin/invite': typeof AdminAdminInviteRoute
+  '/admin/invoices': typeof AdminAdminInvoicesRoute
   '/admin/settings': typeof AdminAdminSettingsRoute
   '/admin/valuations': typeof AdminAdminValuationsRoute
   '/admin': typeof AdminAdminIndexRoute
@@ -214,6 +230,7 @@ export interface FileRoutesById {
   '/_app/companies': typeof AppCompaniesRoute
   '/_app/documents': typeof AppDocumentsRoute
   '/_app/emails': typeof AppEmailsRoute
+  '/_app/invoices': typeof AppInvoicesRoute
   '/_app/kanban': typeof AppKanbanRoute
   '/_app/settings': typeof AppSettingsRoute
   '/_app/valuations': typeof AppValuationsRoute
@@ -223,6 +240,7 @@ export interface FileRoutesById {
   '/_admin/admin/emails': typeof AdminAdminEmailsRoute
   '/_admin/admin/employees': typeof AdminAdminEmployeesRoute
   '/_admin/admin/invite': typeof AdminAdminInviteRoute
+  '/_admin/admin/invoices': typeof AdminAdminInvoicesRoute
   '/_admin/admin/settings': typeof AdminAdminSettingsRoute
   '/_admin/admin/valuations': typeof AdminAdminValuationsRoute
   '/_admin/admin/': typeof AdminAdminIndexRoute
@@ -241,6 +259,7 @@ export interface FileRouteTypes {
     | '/companies'
     | '/documents'
     | '/emails'
+    | '/invoices'
     | '/kanban'
     | '/settings'
     | '/valuations'
@@ -249,6 +268,7 @@ export interface FileRouteTypes {
     | '/admin/emails'
     | '/admin/employees'
     | '/admin/invite'
+    | '/admin/invoices'
     | '/admin/settings'
     | '/admin/valuations'
     | '/admin/'
@@ -264,6 +284,7 @@ export interface FileRouteTypes {
     | '/companies'
     | '/documents'
     | '/emails'
+    | '/invoices'
     | '/kanban'
     | '/settings'
     | '/valuations'
@@ -272,6 +293,7 @@ export interface FileRouteTypes {
     | '/admin/emails'
     | '/admin/employees'
     | '/admin/invite'
+    | '/admin/invoices'
     | '/admin/settings'
     | '/admin/valuations'
     | '/admin'
@@ -289,6 +311,7 @@ export interface FileRouteTypes {
     | '/_app/companies'
     | '/_app/documents'
     | '/_app/emails'
+    | '/_app/invoices'
     | '/_app/kanban'
     | '/_app/settings'
     | '/_app/valuations'
@@ -298,6 +321,7 @@ export interface FileRouteTypes {
     | '/_admin/admin/emails'
     | '/_admin/admin/employees'
     | '/_admin/admin/invite'
+    | '/_admin/admin/invoices'
     | '/_admin/admin/settings'
     | '/_admin/admin/valuations'
     | '/_admin/admin/'
@@ -403,6 +427,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppEmailsRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/invoices': {
+      id: '/_app/invoices'
+      path: '/invoices'
+      fullPath: '/invoices'
+      preLoaderRoute: typeof AppInvoicesRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/kanban': {
       id: '/_app/kanban'
       path: '/kanban'
@@ -466,6 +497,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminAdminInviteRouteImport
       parentRoute: typeof AdminAdminRoute
     }
+    '/_admin/admin/invoices': {
+      id: '/_admin/admin/invoices'
+      path: '/invoices'
+      fullPath: '/admin/invoices'
+      preLoaderRoute: typeof AdminAdminInvoicesRouteImport
+      parentRoute: typeof AdminAdminRoute
+    }
     '/_admin/admin/settings': {
       id: '/_admin/admin/settings'
       path: '/settings'
@@ -489,6 +527,7 @@ interface AdminAdminRouteChildren {
   AdminAdminEmailsRoute: typeof AdminAdminEmailsRoute
   AdminAdminEmployeesRoute: typeof AdminAdminEmployeesRoute
   AdminAdminInviteRoute: typeof AdminAdminInviteRoute
+  AdminAdminInvoicesRoute: typeof AdminAdminInvoicesRoute
   AdminAdminSettingsRoute: typeof AdminAdminSettingsRoute
   AdminAdminValuationsRoute: typeof AdminAdminValuationsRoute
   AdminAdminIndexRoute: typeof AdminAdminIndexRoute
@@ -500,6 +539,7 @@ const AdminAdminRouteChildren: AdminAdminRouteChildren = {
   AdminAdminEmailsRoute: AdminAdminEmailsRoute,
   AdminAdminEmployeesRoute: AdminAdminEmployeesRoute,
   AdminAdminInviteRoute: AdminAdminInviteRoute,
+  AdminAdminInvoicesRoute: AdminAdminInvoicesRoute,
   AdminAdminSettingsRoute: AdminAdminSettingsRoute,
   AdminAdminValuationsRoute: AdminAdminValuationsRoute,
   AdminAdminIndexRoute: AdminAdminIndexRoute,
@@ -527,6 +567,7 @@ interface AppRouteChildren {
   AppCompaniesRoute: typeof AppCompaniesRoute
   AppDocumentsRoute: typeof AppDocumentsRoute
   AppEmailsRoute: typeof AppEmailsRoute
+  AppInvoicesRoute: typeof AppInvoicesRoute
   AppKanbanRoute: typeof AppKanbanRoute
   AppSettingsRoute: typeof AppSettingsRoute
   AppValuationsRoute: typeof AppValuationsRoute
@@ -541,6 +582,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppCompaniesRoute: AppCompaniesRoute,
   AppDocumentsRoute: AppDocumentsRoute,
   AppEmailsRoute: AppEmailsRoute,
+  AppInvoicesRoute: AppInvoicesRoute,
   AppKanbanRoute: AppKanbanRoute,
   AppSettingsRoute: AppSettingsRoute,
   AppValuationsRoute: AppValuationsRoute,

@@ -1,5 +1,5 @@
 import { useNavigate } from "@tanstack/react-router";
-import { LayoutGrid, Users, Columns3, Settings, CalendarDays, ArchiveIcon, Headphones, Mail, ClipboardList, History, FolderOpen } from "lucide-react";
+import { LayoutGrid, Users, Columns3, Settings, CalendarDays, ArchiveIcon, Headphones, Mail, ClipboardList, History, FolderOpen, ReceiptText } from "lucide-react";
 import { useEffect, useMemo } from "react";
 import { useAuth } from "@/lib/auth";
 import { useUserRole } from "@/lib/roles";
@@ -33,6 +33,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       ...(isTeamLead
         ? [
             { to: "/valuations", label: t("nav.valuations"), icon: ClipboardList, section: "Other" },
+            { to: "/invoices", label: t("nav.invoices"), icon: ReceiptText, section: "Other" },
           ]
         : []),
       { to: "/settings", label: t("nav.settings"), icon: Settings, bottomPin: true },

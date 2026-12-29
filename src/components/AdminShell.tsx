@@ -1,5 +1,5 @@
 import { useNavigate } from "@tanstack/react-router";
-import { LayoutGrid, Users, UserPlus, Settings, Mail, ClipboardList, FolderOpen } from "lucide-react";
+import { LayoutGrid, Users, UserPlus, Settings, Mail, ClipboardList, FolderOpen, ReceiptText } from "lucide-react";
 import { useEffect, useMemo } from "react";
 import { useAuth } from "@/lib/auth";
 import { useUserRole } from "@/lib/roles";
@@ -22,6 +22,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       { to: "/admin/emails", label: t("nav.emails"), icon: Mail, section: "Outreach" },
       { to: "/admin/documents", label: "Documents", icon: FolderOpen, section: "Other" },
       { to: "/admin/valuations", label: t("nav.valuations"), icon: ClipboardList, section: "Other" },
+      { to: "/admin/invoices", label: t("nav.invoices"), icon: ReceiptText, section: "Other" },
       { to: "/admin/settings", label: t("nav.settings"), icon: Settings, bottomPin: true },
     ],
     [t],

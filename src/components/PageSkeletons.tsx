@@ -484,7 +484,7 @@ export function RouteSkeleton({ pathname = "/" }: { pathname?: string }) {
   if (page.startsWith("/valuations")) return <ValuationsSkeleton />;
   if (page.startsWith("/calls")) return <CallHistorySkeleton />;
   if (page.startsWith("/archives")) return <ArchivesSkeleton />;
-  if (/^\/(documents|employees)/.test(page)) return <ListPageSkeleton />;
+  if (/^\/(documents|invoices|employees)/.test(page)) return <ListPageSkeleton />;
   if (page.startsWith("/invite")) return <SettingsSkeleton />;
   if (!isAdmin) return <DashboardSkeleton />;
   return page.length > 1 ? <EmployeeDetailSkeleton /> : <AdminDashboardSkeleton />;
