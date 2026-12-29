@@ -3,34 +3,47 @@ import { useEffect, useState } from "react";
 import { DocumentInbox } from "@/components/documents/DocumentInbox";
 import { DocumentLibrary } from "@/components/documents/DocumentLibrary";
 import { DocumentsHeader } from "@/components/documents/shared";
-import { supabase } from "@/integrations/supabase/client";
+import { ListSkeleton } from "@/components/PageSkeletons";
 import { useAuth } from "@/lib/auth";
+import { DOCUMENTS_RECEIVED, fetchReceivedDocuments } from "@/lib/received-documents";
 import { useUserRole } from "@/lib/roles";
-
-export const Route = createFileRoute("/_app/documents")({ component: DocumentsPage });
 
 const TABS = { own: "My documents", received: "Received" };
 type Tab = keyof typeof TABS;
 
+export const Route = createFileRoute("/_app/documents")({
+  validateSearch: (search: Record<string, unknown>): { tab?: Tab } =>
+    search.tab === "own" || search.tab === "received" ? { tab: search.tab } : {},
+  component: DocumentsPage,
+});
+
 function DocumentsPage() {
   const { isTeamLead } = useUserRole();
-  const { user } = useAuth();
-  const userId = user?.id;
-  const [tab, setTab] = useState<Tab>("own");
-  const [waiting, setWaiting] = useState(0);
+  const userId = useAuth().user?.id;
+  const navigate = Route.useNavigate();
+  const chosen = Route.useSearch().tab;
+  // Null until it is known, so the page can open on the tab where something is waiting.
+  const [waiting, setWaiting] = useState<number | null>(null);
+  const [startTab, setStartTab] = useState<Tab | null>(null);
+  const tab = chosen ?? startTab;
 
   useEffect(() => {
     if (!isTeamLead || !userId) return;
     let cancelled = false;
-    // document_shares is not in the generated types yet.
-    (supabase as any)
-      .from("document_shares")
-      .select("id", { count: "exact", head: true })
-      .eq("employee_id", userId)
-      .is("imported_at", null)
-      .then(({ count }: { count: number | null }) => { if (!cancelled) setWaiting(count ?? 0); });
-    return () => { cancelled = true; };
-  }, [isTeamLead, userId, tab]);
+    async function count() {
+      const docs = await fetchReceivedDocuments(userId!).catch(() => []);
+      if (cancelled) return;
+      const left = docs.filter((d) => !d.imported_at).length;
+      setWaiting(left);
+      setStartTab((current) => current ?? (left > 0 ? "received" : "own"));
+    }
+    void count();
+    window.addEventListener(DOCUMENTS_RECEIVED, count);
+    return () => {
+      cancelled = true;
+      window.removeEventListener(DOCUMENTS_RECEIVED, count);
+    };
+  }, [isTeamLead, userId, chosen]);
 
   if (!isTeamLead)
     return (
@@ -45,13 +58,13 @@ function DocumentsPage() {
       <DocumentsHeader description="Share company lists with your employees, or import ones shared with you." />
       <nav className="flex gap-1 border-b">
         {(Object.keys(TABS) as Tab[]).map((t) => (
-          <button key={t} onClick={() => setTab(t)} aria-current={tab === t ? "page" : undefined}
+          <button key={t} onClick={() => navigate({ search: { tab: t }, replace: true })} aria-current={tab === t ? "page" : undefined}
             className={`px-4 py-2 -mb-px text-sm font-medium border-b-2 ${tab === t ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"}`}>
-            {TABS[t]}{t === "received" && waiting > 0 && ` (${waiting})`}
+            {TABS[t]}{t === "received" && !!waiting && ` (${waiting})`}
           </button>
         ))}
       </nav>
-      {tab === "own" ? <DocumentLibrary scope="own" /> : <DocumentInbox />}
+      {!tab ? <ListSkeleton rows={6} /> : tab === "own" ? <DocumentLibrary scope="own" /> : <DocumentInbox />}
     </div>
   );
 }

@@ -8,29 +8,16 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useAuth } from "@/lib/auth";
 import { importCompanies, parseExcelBlob, type ParsedRow } from "@/lib/document-import";
+import { DOCUMENTS_RECEIVED, fetchReceivedDocuments, type ReceivedDoc } from "@/lib/received-documents";
 import { EmptyState, errorMessage, formatDate, formatSize, LoadError } from "./shared";
 
 const db = supabase as any;
 const PREVIEW_ROWS = 50;
 
-type ReceivedDoc = {
-  id: string;
-  shared_at: string;
-  imported_at: string | null;
-  shared_documents: { name: string; file_name: string; storage_path: string; file_size: number | null };
-};
-
-/**
- * Uses the signed-in user's own access first, which also works once the bucket is private.
- * The public link covers the current setup, where the storage rule does not reach employees.
- */
 async function downloadDocument(path: string) {
-  const bucket = supabase.storage.from("documents");
-  const { data } = await bucket.download(path);
-  if (data) return data;
-  const res = await fetch(bucket.getPublicUrl(path).data.publicUrl);
-  if (!res.ok) throw new Error("The file could not be downloaded.");
-  return res.blob();
+  const { data, error } = await supabase.storage.from("documents").download(path);
+  if (error || !data) throw new Error("The file could not be downloaded.");
+  return data;
 }
 
 /** Documents shared with the signed-in user, which can be imported into their companies. */
@@ -46,25 +33,26 @@ export function DocumentInbox() {
 
   const load = useCallback(async () => {
     if (!userId) return;
-    const { data, error } = await db
-      .from("document_shares")
-      .select("id,shared_at,imported_at,shared_documents(name,file_name,storage_path,file_size)")
-      .eq("employee_id", userId)
-      .order("shared_at", { ascending: false });
-    if (error) {
-      setError(errorMessage(error));
-      return;
+    try {
+      setDocs(await fetchReceivedDocuments(userId));
+      setError(null);
+    } catch (e) {
+      setError(errorMessage(e));
     }
-    setDocs((data as ReceivedDoc[]).filter((d) => d.shared_documents));
-    setError(null);
   }, [userId]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    void load();
+    const refresh = () => void load();
+    window.addEventListener(DOCUMENTS_RECEIVED, refresh);
+    return () => window.removeEventListener(DOCUMENTS_RECEIVED, refresh);
+  }, [load]);
 
   async function openPreview(doc: ReceivedDoc) {
+    if (!doc.storage_path) return;
     setOpening(doc.id);
     try {
-      const rows = await parseExcelBlob(await downloadDocument(doc.shared_documents.storage_path));
+      const rows = await parseExcelBlob(await downloadDocument(doc.storage_path));
       if (rows.length) setPreview({ doc, rows });
       else toast.error("No companies found in this file. It needs a 'Namn' and an 'Organisationsnr' column.");
     } catch (e) {
@@ -109,17 +97,18 @@ export function DocumentInbox() {
           <h2 className="text-lg">{section.title} ({section.docs.length})</h2>
           <ul className="rounded-xl border bg-card divide-y">
             {section.docs.map((d) => {
-              const file = d.shared_documents;
               return (
                 <li key={d.id} className="flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3.5">
                   <FileSpreadsheet className={`size-5 shrink-0 ${d.imported_at ? "text-muted-foreground" : "text-success"}`} />
                   <div className="flex-1 min-w-48">
-                    <div className="text-sm font-medium break-words">{file.name}</div>
+                    <div className="text-sm font-medium break-words">{d.name ?? "Shared document"}</div>
                     <div className="text-xs text-muted-foreground">
-                      {formatSize(file.file_size)}, shared {formatDate(d.shared_at)}{d.imported_at && `, imported ${formatDate(d.imported_at)}`}
+                      {d.storage_path
+                        ? <>{formatSize(d.file_size)}, shared {d.shared_by_name && `by ${d.shared_by_name} `}{formatDate(d.shared_at)}{d.imported_at && `, imported ${formatDate(d.imported_at)}`}</>
+                        : "This file can't be opened. Ask the person who shared it to share it again."}
                     </div>
                   </div>
-                  <Button size="sm" variant={d.imported_at ? "outline" : "default"} className="gap-1.5" disabled={opening !== null} onClick={() => openPreview(d)}>
+                  <Button size="sm" variant={d.imported_at ? "outline" : "default"} className="gap-1.5" disabled={opening !== null || !d.storage_path} onClick={() => openPreview(d)}>
                     {opening === d.id ? <Loader2 className="size-3.5 animate-spin" /> : <ArrowRight className="size-3.5" />}
                     {d.imported_at ? "Import again" : "Import to companies"}
                   </Button>
@@ -133,7 +122,7 @@ export function DocumentInbox() {
       <Dialog open={!!preview} onOpenChange={(o) => !o && !progress && setPreview(null)}>
         <DialogContent className="max-w-lg">
           <DialogHeader>
-            <DialogTitle className="pr-6 break-words">Import {preview?.doc.shared_documents.name}</DialogTitle>
+            <DialogTitle className="pr-6 break-words">Import {preview?.doc.name}</DialogTitle>
             <DialogDescription>{preview?.rows.length} companies found. Ones you already have are skipped.</DialogDescription>
           </DialogHeader>
           <ul className="rounded-lg border max-h-64 overflow-y-auto divide-y text-sm">
