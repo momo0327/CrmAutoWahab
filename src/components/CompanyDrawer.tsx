@@ -1,5 +1,5 @@
-import { useEffect, useState, useContext } from "react";
-import { X, Loader2, RefreshCw, ExternalLink, Trash2, Calendar as CalendarIcon, Plus, PhoneCall, Check, ChevronDown, Mail, Send } from "lucide-react";
+import { useEffect, useState } from "react";
+import { X, Loader2, RefreshCw, ExternalLink, Trash2, Calendar as CalendarIcon, Plus, Check, ChevronDown, Mail, Send } from "lucide-react";
 import { EmailComposer } from "./EmailComposer";
 import { getCompanyEmailLogsFn } from "@/lib/email.functions";
 import { supabase } from "@/integrations/supabase/client";
@@ -12,7 +12,7 @@ import { NotesField } from "@/components/NotesField";
 import { useCompanyNotes } from "@/lib/useCompanyNotes";
 import { useCustomStatuses, STATUS_COLORS, type CustomStatus } from "@/lib/custom-statuses";
 import { Skeleton } from "@/components/ui/skeleton";
-import { PhoneButtons } from "./PhoneButtons";
+import { PhoneNumbers } from "./PhoneNumbers";
 import { TitlePicker } from "./TitlePicker";
 import { VehiclesTable, type Vehicle } from "./VehiclesTable";
 import { Calendar } from "@/components/ui/calendar";
@@ -25,7 +25,6 @@ import {
   type ScheduledCall,
 } from "@/lib/schedule";
 import { toast } from "sonner";
-import { SoftphoneContext } from "@/components/softphone/SoftphoneProvider";
 
 type Props = {
   company: Company;
@@ -56,10 +55,6 @@ function CompanyDrawerContent({ company: initial, onClose, onCompanyChange, onCo
   const [schedDate, setSchedDate] = useState<Date | undefined>(new Date());
   const [schedTime, setSchedTime] = useState("09:00");
   const [schedTitle, setSchedTitle] = useState("Call");
-  const [dialNumber, setDialNumber] = useState("");
-  const [addingPhone, setAddingPhone] = useState(false);
-  const [newPhone, setNewPhone] = useState("");
-  const [savingPhone, setSavingPhone] = useState(false);
   const [email, setEmail] = useState(initial.email ?? "");
   const [savingEmail, setSavingEmail] = useState(false);
   const [emailFocused, setEmailFocused] = useState(false);
@@ -70,7 +65,6 @@ function CompanyDrawerContent({ company: initial, onClose, onCompanyChange, onCo
   const [emailLogs, setEmailLogs] = useState<any[]>([]);
   const [expandedEmailLog, setExpandedEmailLog] = useState<string | null>(null);
   const getEmailLogs = useServerFn(getCompanyEmailLogsFn);
-  const softphone = useContext(SoftphoneContext);
   const research = useServerFn(researchCompanyFn);
   const { customStatuses, createCustomStatus, deleteCustomStatus } = useCustomStatuses();
   const [statusMenuOpen, setStatusMenuOpen] = useState(false);
@@ -204,37 +198,6 @@ function CompanyDrawerContent({ company: initial, onClose, onCompanyChange, onCo
     applyRow(data);
   }
 
-  async function addPhone(number: string) {
-    const phone = number.trim();
-    if (!phone || savingPhone) return false;
-    if (company.phones.includes(phone)) {
-      toast.info("That number is already saved");
-      return false;
-    }
-    setSavingPhone(true);
-    const { data, error } = await supabase
-      .from("companies")
-      .update({ phones: [...company.phones, phone] })
-      .eq("id", company.id)
-      .select()
-      .single();
-    setSavingPhone(false);
-    if (error) {
-      toast.error(error.message);
-      return false;
-    }
-    applyRow(data);
-    toast.success("Number saved");
-    return true;
-  }
-
-  async function saveNewPhone() {
-    if (await addPhone(newPhone)) {
-      setNewPhone("");
-      setAddingPhone(false);
-    }
-  }
-
   async function saveEmail() {
     setEmailFocused(false);
     const next = email.trim() || null;
@@ -245,13 +208,6 @@ function CompanyDrawerContent({ company: initial, onClose, onCompanyChange, onCo
     if (error) return toast.error(error.message);
     applyRow({ ...company, email: next });
     toast.success("Email saved");
-  }
-
-  function dial() {
-    const number = dialNumber.trim();
-    if (!number) return;
-    softphone?.startCall({ number, contactName: company.name, companyId: company.id });
-    setDialNumber("");
   }
 
   async function saveContactPerson() {
@@ -351,73 +307,7 @@ function CompanyDrawerContent({ company: initial, onClose, onCompanyChange, onCo
               )}
             </div>
 
-            <div className="space-y-1.5">
-              <PhoneButtons
-                phones={company.phones ?? []}
-                researchPhones={(company.research_raw as any)?.phones ?? undefined}
-                companyId={company.id}
-                contactName={company.name}
-              />
-              {!readOnly && (
-                addingPhone ? (
-                  <div className="flex gap-1.5">
-                    <input
-                      autoFocus
-                      value={newPhone}
-                      onChange={(e) => setNewPhone(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Escape") { setAddingPhone(false); setNewPhone(""); }
-                        if (e.key === "Enter") void saveNewPhone();
-                      }}
-                      placeholder="+46 70 000 00 00"
-                      className="flex-1 px-2.5 py-1.5 text-xs border rounded-md bg-background focus:outline-none focus:ring-2 focus:ring-ring"
-                    />
-                    <button
-                      disabled={!newPhone.trim() || savingPhone}
-                      onClick={saveNewPhone}
-                      className="px-2.5 py-1.5 rounded-md border bg-background text-xs font-medium hover:bg-muted disabled:opacity-40 transition-colors"
-                    >
-                      {savingPhone ? <Loader2 className="size-3.5 animate-spin" /> : "Save"}
-                    </button>
-                    <button onClick={() => { setAddingPhone(false); setNewPhone(""); }} className="px-2.5 py-1.5 rounded-md text-xs text-muted-foreground hover:bg-muted">
-                      Cancel
-                    </button>
-                  </div>
-                ) : (
-                  <button onClick={() => setAddingPhone(true)} className="text-xs text-muted-foreground hover:text-foreground">
-                    + Add number
-                  </button>
-                )
-              )}
-            </div>
-
-            {softphone && (
-              <div className="flex gap-1.5 mt-1 items-center">
-                <input
-                  value={dialNumber}
-                  onChange={(e) => setDialNumber(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === "Enter") dial(); }}
-                  placeholder="+46 70 000 00 00"
-                  className="w-56 px-2.5 py-1.5 text-xs border rounded-md bg-background focus:outline-none focus:ring-2 focus:ring-ring"
-                />
-                <button
-                  disabled={!dialNumber.trim()}
-                  onClick={dial}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border bg-background text-xs font-medium hover:bg-muted disabled:opacity-40 transition-colors"
-                >
-                  <PhoneCall className="size-3.5" /> Call
-                </button>
-                {!readOnly && (
-                  <button
-                    disabled={!dialNumber.trim() || savingPhone}
-                    onClick={() => addPhone(dialNumber)}
-                    className="px-2.5 py-1.5 rounded-md border bg-background text-xs font-medium hover:bg-muted disabled:opacity-40 transition-colors"
-                  >
-                    {savingPhone ? <Loader2 className="size-3.5 animate-spin" /> : "Save"}
-                  </button>
-                )}
-              </div>
-            )}
+            <PhoneNumbers company={company} onChange={applyRow} readOnly={readOnly} size="sm" />
 
             {/* Email */}
             <div className="space-y-1.5">

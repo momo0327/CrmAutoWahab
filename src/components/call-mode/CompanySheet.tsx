@@ -1,15 +1,15 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { ExternalLink, Loader2, Mail, Plus, Send } from "lucide-react";
+import { ExternalLink, Loader2, Mail, Send } from "lucide-react";
 import { toast } from "sonner";
 import { CompanyStatusBadge } from "@/components/CompanyStatusBadge";
 import { EmailComposer } from "@/components/EmailComposer";
-import { PhoneButtons } from "@/components/PhoneButtons";
+import { PhoneNumbers } from "@/components/PhoneNumbers";
 import { Skeleton } from "@/components/ui/skeleton";
 import { VehiclesTable, type Vehicle } from "@/components/VehiclesTable";
 import { supabase } from "@/integrations/supabase/client";
 import { STATUS_META, STATUS_ORDER, updateCustomStatus, updateStatus, type Company, type Status } from "@/lib/companies";
 import { useCompanyNotes } from "@/lib/useCompanyNotes";
-import { button, field, primaryButton } from "./styles";
+import { field, primaryButton } from "./styles";
 import { NextCall } from "./NextCall";
 import { CopyButton } from "@/components/CopyButton";
 import { NotesField } from "@/components/NotesField";
@@ -33,11 +33,6 @@ export function CompanySheet({
   const [emailFocused, setEmailFocused] = useState(false);
   const [savingEmail, setSavingEmail] = useState(false);
   const [showEmailComposer, setShowEmailComposer] = useState(false);
-
-  // Custom phone state
-  const [newPhone, setNewPhone] = useState("");
-  const [addingPhone, setAddingPhone] = useState(false);
-  const [savingPhone, setSavingPhone] = useState(false);
 
   function applyRow(row: Company) {
     setCompany(row);
@@ -93,21 +88,6 @@ export function CompanySheet({
     toast.success("Email saved", { position: "bottom-right" });
   }
 
-  async function addPhone() {
-    const trimmed = newPhone.trim();
-    if (!trimmed) return;
-    setSavingPhone(true);
-    const phones = [...(company.phones ?? []), trimmed];
-    const { data, error } = await supabase.from("companies").update({ phones }).eq("id", company.id).select().single();
-    setSavingPhone(false);
-    if (error) return toast.error(error.message, { position: "bottom-right" });
-    applyRow(data);
-    setNewPhone("");
-    setAddingPhone(false);
-    toast.success("Phone number added", { position: "bottom-right" });
-  }
-
-  const researchPhones = (company.research_raw as any)?.phones as string[] | undefined;
   const vehicles = (company.vehicles as unknown) as Vehicle[] | undefined;
 
   return (
@@ -159,25 +139,9 @@ export function CompanySheet({
       </div>
 
       <div className="flex-1 min-h-0 grid lg:grid-cols-2 lg:grid-rows-[repeat(2,minmax(0,1fr))]">
-        <Section
-          title="Contact"
-          className="lg:border-r"
-          action={
-            <button className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground" onClick={() => setAddingPhone((v) => !v)}>
-              <Plus className="size-4" /> Add number
-            </button>
-          }
-        >
+        <Section title="Contact" className="lg:border-r">
           <div className="space-y-3">
-            <PhoneButtons phones={company.phones ?? []} researchPhones={researchPhones} companyId={company.id} contactName={company.name} />
-            {addingPhone && (
-                <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); void addPhone(); }}>
-                  <input autoFocus type="tel" aria-label="New phone number" value={newPhone} onChange={(e) => setNewPhone(e.target.value)} placeholder="+46701234567" className={`${field} flex-1 min-w-0`} />
-                  <button type="submit" className={`${button} disabled:opacity-50`} disabled={!newPhone.trim() || savingPhone}>
-                    {savingPhone ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />} Add
-                  </button>
-                </form>
-            )}
+            <PhoneNumbers company={company} onChange={applyRow} />
             <div className="flex items-center gap-2">
               {email.trim() && !emailFocused ? (
                 <>

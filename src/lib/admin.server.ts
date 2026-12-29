@@ -200,7 +200,7 @@ export async function fetchEmployeeCompanies(input: {
     supabaseAdmin
       .from("companies")
       .select(
-        "id,name,status,custom_status_id,phones,email,address,org_number,website,contact_person,notes,last_contact,created_at,updated_at,user_id,status_changed_at,archived_folder_id",
+        "id,name,status,custom_status_id,phones,email,address,org_number,website,contact_person,notes,last_contact,created_at,updated_at,user_id,status_changed_at,archived_folder_id,researched_at,research_phones:research_raw->phones,known_phones:research_raw->known_phones",
       )
       .eq("user_id", input.employeeId),
     input.filter,

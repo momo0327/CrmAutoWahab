@@ -34,16 +34,6 @@ CREATE POLICY "Admins read all documents" ON public.shared_documents
     has_role(auth.uid(), 'admin'::app_role) OR has_role(auth.uid(), 'team_lead'::app_role)
   );
 
--- Employees can read documents shared with them (via document_shares)
-DROP POLICY IF EXISTS "Employees read shared documents" ON public.shared_documents;
-CREATE POLICY "Employees read shared documents" ON public.shared_documents
-  FOR SELECT USING (
-    EXISTS (
-      SELECT 1 FROM public.document_shares ds
-      WHERE ds.document_id = public.shared_documents.id AND ds.employee_id = auth.uid()
-    )
-  );
-
 -- Document shares join table: which employee gets which document, and their import status
 CREATE TABLE IF NOT EXISTS public.document_shares (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -76,6 +66,16 @@ CREATE POLICY "Employees read own shares" ON public.document_shares
 DROP POLICY IF EXISTS "Employees update own shares" ON public.document_shares;
 CREATE POLICY "Employees update own shares" ON public.document_shares
   FOR UPDATE USING (auth.uid() = employee_id) WITH CHECK (auth.uid() = employee_id);
+
+-- Employees can read documents shared with them (via document_shares)
+DROP POLICY IF EXISTS "Employees read shared documents" ON public.shared_documents;
+CREATE POLICY "Employees read shared documents" ON public.shared_documents
+  FOR SELECT USING (
+    EXISTS (
+      SELECT 1 FROM public.document_shares ds
+      WHERE ds.document_id = public.shared_documents.id AND ds.employee_id = auth.uid()
+    )
+  );
 
 -- Indexes for fast lookups
 CREATE INDEX IF NOT EXISTS idx_document_shares_document ON public.document_shares(document_id);

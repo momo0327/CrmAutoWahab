@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import type { Database } from "@/integrations/supabase/types";
+import type { Database, Json } from "@/integrations/supabase/types";
 
 export type Company = Database["public"]["Tables"]["companies"]["Row"];
 export type CallLog = Database["public"]["Tables"]["call_logs"]["Row"];
@@ -37,10 +37,10 @@ type CompaniesContextValue = {
 
 const CompaniesContext = createContext<CompaniesContextValue | null>(null);
 
-// Columns fetched for the list view — excludes research_raw (large scraped JSON).
+// Columns fetched for the list view — excludes research_raw (large scraped JSON), except its phone numbers.
 // refetchCompany uses select("*") to get the full row when a drawer opens.
 // vehicles excluded here — only needed in drawer (select("*")) and for truck-sort (fetched on demand).
-export const LIST_COLUMNS = "id,name,status,custom_status_id,phones,email,email_category_id,fleet_size,address,org_number,website,contact_person,notes,last_contact,created_at,updated_at,user_id,trucks_info,researched_at,status_changed_at,archived_at,archived_folder_id" as const;
+export const LIST_COLUMNS = "id,name,status,custom_status_id,phones,email,email_category_id,fleet_size,address,org_number,website,contact_person,notes,last_contact,created_at,updated_at,user_id,trucks_info,researched_at,status_changed_at,archived_at,archived_folder_id,research_phones:research_raw->phones,known_phones:research_raw->known_phones" as const;
 
 export function CompaniesProvider({ children }: { children: ReactNode }) {
   const [companies, setCompanies] = useState<Company[]>([]);
@@ -143,6 +143,61 @@ export function useCompanies() {
   const context = useContext(CompaniesContext);
   if (!context) throw new Error("useCompanies must be used within CompaniesProvider");
   return context;
+}
+
+type PhoneSource = { phones?: string[] | null; known_phones?: string[] | null };
+
+/**
+ * The numbers someone added by hand, which are shown in blue. All other numbers come from research.
+ * Works on full rows (research_raw) and on list rows (research_phones / known_phones).
+ */
+export function addedPhones(company: Pick<Company, "phones" | "researched_at">): string[] {
+  const row = company as typeof company & { research_raw?: unknown; research_phones?: string[] | null; known_phones?: string[] | null };
+  const raw = row.research_raw as PhoneSource | null | undefined;
+  const found = raw?.phones ?? raw?.known_phones ?? row.research_phones ?? row.known_phones;
+  const phones = row.phones ?? [];
+  if (found) return phones.filter((p) => !found.includes(p));
+  // Older research did not store which numbers it found, so those cannot be told apart.
+  return row.researched_at ? [] : phones;
+}
+
+const phoneKey = (phone: string) => phone.replace(/\(0\)/g, "").replace(/[^\d+]/g, "").replace(/^(\+|00)46/, "0");
+
+/** Saves a number someone typed in. `duplicate` is true when the company already has it. */
+export async function addPhone(companyId: string, number: string) {
+  const phone = number.trim();
+  const { data: current, error } = await supabase
+    .from("companies")
+    .select("phones,researched_at,research_raw")
+    .eq("id", companyId)
+    .single();
+  if (error) return { data: null, error, duplicate: false };
+  const phones = current.phones ?? [];
+  if (phones.some((p) => p === phone || (phoneKey(p) !== "" && phoneKey(p) === phoneKey(phone)))) {
+    return { data: null, error: null, duplicate: true };
+  }
+  const raw = current.research_raw as (PhoneSource & Record<string, unknown>) | null;
+  // Older research: remember the numbers that were there before, so the new one can be told apart.
+  const remember = current.researched_at && !raw?.phones && !raw?.known_phones;
+  const result = await supabase
+    .from("companies")
+    .update({ phones: [...phones, phone], ...(remember ? { research_raw: { ...raw, known_phones: phones } as Json } : {}) })
+    .eq("id", companyId)
+    .select()
+    .single();
+  return { ...result, duplicate: false };
+}
+
+/** Removes one saved number. Reads the numbers again first, so ones added elsewhere are kept. */
+export async function deletePhone(companyId: string, phone: string) {
+  const { data: current, error } = await supabase.from("companies").select("phones").eq("id", companyId).single();
+  if (error) return { data: null, error };
+  return supabase
+    .from("companies")
+    .update({ phones: (current.phones ?? []).filter((p) => p !== phone) })
+    .eq("id", companyId)
+    .select()
+    .single();
 }
 
 /** Status changes are logged as calls, because staff also call from their own phones. */

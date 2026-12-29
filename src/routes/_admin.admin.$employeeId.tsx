@@ -4,7 +4,7 @@ import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-qu
 import { Fragment, useState, useMemo, useEffect, useRef } from "react";
 import { toast } from "sonner";
 import { getEmployeeCompaniesFn, getEmployeeDetailFn, deleteEmployeeFn } from "@/lib/admin.functions";
-import { STATUS_META, STATUS_ORDER, type Company, type Status } from "@/lib/companies";
+import { addedPhones, STATUS_META, STATUS_ORDER, type Company, type Status } from "@/lib/companies";
 import { EmployeeDetailSkeleton, TableRowsSkeleton } from "@/components/PageSkeletons";
 import { useLoadMoreOnScroll } from "@/lib/useLoadMoreOnScroll";
 import { PhoneButtons } from "@/components/PhoneButtons";
@@ -281,7 +281,7 @@ function EmployeeDetail() {
                         <div className="font-medium text-sm">{c.contact_person || "—"}</div>
                       </td>
                       <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
-                        <PhoneButtons phones={c.phones ?? []} companyId={c.id} contactName={c.name} compact />
+                        <PhoneButtons phones={c.phones ?? []} added={addedPhones(c)} companyId={c.id} contactName={c.name} compact />
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex flex-col gap-1">

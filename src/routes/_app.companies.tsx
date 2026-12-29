@@ -6,10 +6,9 @@ import { AddCompanyDialog } from "@/components/AddCompanyDialog";
 import { CompanyDrawer } from "@/components/CompanyDrawer";
 import { ArchiveDialog } from "@/components/ArchiveDialog";
 import { PhoneButtons } from "@/components/PhoneButtons";
-import { DialerButton } from "@/components/DialerButton";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Progress } from "@/components/ui/progress";
-import { fetchTruckCounts, sortByTrucks, useCompanies, STATUS_META, STATUS_ORDER, type Company, type Status } from "@/lib/companies";
+import { addedPhones, fetchTruckCounts, sortByTrucks, useCompanies, STATUS_META, STATUS_ORDER, type Company, type Status } from "@/lib/companies";
 import { CompanyStatusBadge } from "@/components/CompanyStatusBadge";
 import { useLoadMoreOnScroll } from "@/lib/useLoadMoreOnScroll";
 import { useCustomStatuses } from "@/lib/custom-statuses";
@@ -166,7 +165,6 @@ function CompaniesPage() {
               </button>
             </>
           )}
-          <DialerButton />
           <button
             onClick={researchAll}
             disabled={bulkBusy}
@@ -362,7 +360,7 @@ function CompaniesPage() {
                     <div className="font-medium text-sm">{c.contact_person || "—"}</div>
                   </td>
                   <td className="px-4 py-6" onClick={(e) => e.stopPropagation()}>
-                    <PhoneButtons phones={c.phones ?? []} companyId={c.id} contactName={c.name} compact readOnly />
+                    <PhoneButtons phones={c.phones ?? []} added={addedPhones(c)} companyId={c.id} contactName={c.name} compact readOnly />
                   </td>
                   <td className="px-4 py-6">
                     <div className="flex flex-col gap-1">
